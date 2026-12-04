@@ -397,6 +397,12 @@ def repair_command(
             platforms.platform_tag(system=resolved, machine=machine),
             "--wheel-dir",
             str(output_dir),
+            # Drops each vendored library's static symbol table, which no
+            # loader reads; the dynamic symbols stay. The x86-64-v3 copies were
+            # already stripped this way. Stripping the baseline too took the
+            # 0.20.0 x86_64 wheel, 101.5 MiB unstripped, back under the
+            # per-file limit; libxsmm alone carried 2 MiB of symbols.
+            "--strip",
             str(wheel),
         ]
     if resolved == "Darwin":
