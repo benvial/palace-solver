@@ -516,7 +516,7 @@ jobs:
             --platform "$PLATFORM_TAG" \
             --tests "$BUILD_ROOT/gate/tests.json" --junit "$BUILD_ROOT/gate/units.xml"
 
-      # All 64 non-[Long] regression cases on two ranks, upstream's default.
+      # All 106 non-[Long] regression cases on two ranks, upstream's default.
       # macOS took 50 minutes on 0.18.1's 46.
       - name: Upstream test gate, regression
         if: runner.os != 'Windows' && steps.gate-passed.outputs.cache-hit != 'true'
@@ -652,7 +652,7 @@ jobs:
             -o "$RUNNER_TEMP/palace.tar.gz"
           python -m wheelbuild.wheel_regression extract "$RUNNER_TEMP/palace.tar.gz" "$RUNNER_TEMP/palace"
 
-      # All 64 cases at two ranks, half the cores' worth at a time, an hour
+      # All 101 cases at two ranks, half the cores' worth at a time, an hour
       # each at most. A row that breaks the ceiling is a scope decision, never
       # a quiet raise.
       - name: Wheel regression run
