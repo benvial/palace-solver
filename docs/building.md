@@ -8,7 +8,7 @@ builds the four platforms as four rows of one matrix, each on a native runner â€
 ## Linux
 
 ```bash
-scripts/build-in-container.sh 0.19.0      # docker, caches in ./.build-cache
+scripts/build-in-container.sh 0.20.0      # docker, caches in ./.build-cache
 scripts/smoke-test.sh wheelhouse/*.whl CONFIG   # clean venv, 1 rank and -n 2
 scripts/interop-test.sh wheelhouse/*.whl CONFIG # real solve under both launchers
 ```
@@ -62,7 +62,7 @@ recipe. It runs under MSYS2's UCRT64 bash, with a native Windows CPython in
 `PYTHON` for every `wheelbuild` step:
 
 ```bash
-PYTHON=/c/Python312/python.exe scripts/build-windows.sh 0.19.0   # BUILD_ROOT defaults to D:\b
+PYTHON=/c/Python312/python.exe scripts/build-windows.sh 0.20.0   # BUILD_ROOT defaults to D:\b
 ```
 
 MSYS2 supplies gcc, g++ and gfortran, GNU make, the POSIX tools Palace's

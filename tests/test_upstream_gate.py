@@ -25,22 +25,16 @@ def test_the_exclusion_file_is_well_formed():
         assert set(exclusion.platforms) <= set(supported_platform_tags())
 
 
-def test_the_mfem_exclusions_cover_every_platform_and_the_symlink_one_only_windows():
-    """Ticket 04 of the palace-tests effort: 25 cases everywhere at 0.19.0, and on
-    Windows the symlink case (ticket 06). The LIBXSMM defect ticket 08 excluded is
-    fixed by a carried patch, so the gate holds it to passing again."""
+def test_only_the_windows_symlink_case_is_excluded():
+    """Ticket 06 of the palace-tests effort excludes the symlink case on Windows.
+    MFEM throws since Palace 0.20.0, so the 25 throw-check cases ticket 04
+    excluded everywhere run again and must pass."""
     exclusions = upstream_gate.load_exclusions()
-    everywhere = [
-        e for e in exclusions if set(e.platforms) == set(supported_platform_tags())
-    ]
-    windows = [e for e in exclusions if e.platforms == ("win_amd64",)]
 
-    assert len(everywhere) == 25
-    assert all("MFEM_USE_EXCEPTIONS" in e.reason for e in everywhere)
-    assert [e.test for e in windows] == [
-        "RemovePreviousOutput removes a symlink without following it"
+    assert [(e.test, e.platforms) for e in exclusions] == [
+        ("RemovePreviousOutput removes a symlink without following it", ("win_amd64",))
     ]
-    assert len(exclusions) == 26
+    assert not any("MFEM_USE_EXCEPTIONS" in e.reason for e in exclusions)
 
 
 def _write(tmp_path, text):

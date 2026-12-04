@@ -62,6 +62,11 @@ FEATURE_FLAGS = (
     # Drives the transient solver. On by default upstream since 0.17.0,
     # and named here because the wheel ships the libraries either way.
     "-DPALACE_WITH_SUNDIALS=ON",
+    # Palace 0.20.0 refuses to build its unit tests without it, and the
+    # upstream test gate runs them. The shipped MFEM then throws where it used
+    # to call MPI_Abort: nothing catches it, so an MFEM error ends the run by
+    # std::terminate (SIGABRT) instead of exit 1, with the same message.
+    "-DPALACE_MFEM_USE_EXCEPTIONS=ON",
 )
 
 
