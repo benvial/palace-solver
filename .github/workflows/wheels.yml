@@ -506,7 +506,10 @@ jobs:
       # platform.
       - name: Upstream test gate, unit tests on Windows
         if: runner.os == 'Windows'
-        timeout-minutes: 30
+        # Above the other rows' 30: Windows entries run to 900 s
+        # (scripts/upstream-test-gate.sh), and the sweep took 15 minutes at
+        # 0.20.0 with a 300 s entry limit.
+        timeout-minutes: 45
         shell: msys2 {0}
         env:
           BUILD_ROOT: ${{ matrix.build_root }}
