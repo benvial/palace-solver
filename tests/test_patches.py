@@ -31,6 +31,7 @@ CARRIED = [
     "palace/08-windows-test-zlib-order.patch",
     "palace/09-windows-test-utf8-arguments.patch",
     "palace/10-windows-test-binary-mesh.patch",
+    "palace/11-windows-test-setenv.patch",
     "libxsmm/01-llp64.patch",
     "libxsmm/02-win64-trans-a.patch",
     "libceed/01-windows.patch",
