@@ -1,0 +1,31 @@
+Carried patch, Windows only: the output-file unit test's symlink section.
+
+Palace 0.20.0's "WriteOutputFile replaces or appends to a file, and aborts on
+a failure" ends by checking that a symlink is replaced rather than followed.
+MinGW's libstdc++ cannot create a symlink ("cannot create symlink: Function
+not implemented"), so the case failed there before reaching its last check.
+Under _WIN32 the symlink section is left out; the replace, append, failed-write
+and missing-directory checks still run. "RemovePreviousOutput removes a symlink
+without following it", which is about nothing but a symlink, is excluded
+instead (wheelbuild/data/test-exclusions.toml). Linux and macOS compile the
+same code.
+
+diff --git a/test/unit/test-outputdir.cpp b/test/unit/test-outputdir.cpp
+--- a/test/unit/test-outputdir.cpp
++++ b/test/unit/test-outputdir.cpp
+@@ -251,6 +251,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+   }
+   CHECK(files == std::vector<std::string>{"file.txt"});
+ 
++#if !defined(_WIN32)
+   // A symlink, like those SaveIteration leaves, is replaced rather than followed.
+   WriteOutputFile(target, [](std::ostream &os) { os << "keep\n"; });
+   fs::remove(path);
+@@ -259,6 +260,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+   CHECK(!fs::is_symlink(path));
+   CHECK(ReadFile(path) == "d\n");
+   CHECK(ReadFile(target) == "keep\n");
++#endif
+ 
+   CHECK_THROWS_WITH(WriteOutputFile(temp_dir / "missing" / "file.txt",
+                                     [](std::ostream &os) { os << "x"; }),
