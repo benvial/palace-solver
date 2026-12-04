@@ -50,6 +50,9 @@ FEATURE_FLAGS = (
     # ILP64 BLAS/LAPACK, which upstream marks experimental.
     "-DPALACE_WITH_64BIT_BLAS_INT=OFF",
     "-DPALACE_WITH_OPENMP=ON",
+    # Optional and off by default since Palace 0.20.0; the wheels have always
+    # shipped it, so "ColumnOrdering": "ParMETIS" keeps meaning ParMETIS.
+    "-DPALACE_WITH_PARMETIS=ON",
     "-DPALACE_WITH_SUPERLU=ON",
     "-DPALACE_WITH_STRUMPACK=ON",
     "-DPALACE_WITH_STRUMPACK_BUTTERFLYPACK=OFF",
