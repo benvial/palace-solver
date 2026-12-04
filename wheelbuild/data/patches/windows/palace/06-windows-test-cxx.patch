@@ -1,21 +1,22 @@
 Carried patch, Windows only: Palace's unit test sources under MinGW.
 
-The upstream test gate builds test/unit, and five of its files do not compile
+The upstream test gate builds test/unit, and seven of its files do not compile
 with MinGW, for the two causes palace/04 fixes in the library itself.
 std::filesystem::path does not convert to std::string where its value_type is
 wchar_t, so .string() (or .string().c_str()) goes wherever a path meets a
-std::string or a const char*: test-postoperatorcsv.cpp (11 sites),
-test-lumpedportintegration.cpp (4), test-postoperator-boundary-viz.cpp (3) and
-test-schema.cpp (3). And uint is a glibc and macOS typedef MinGW lacks, so
-uint(1) and uint(0) become 1u and 0u in test-lumpedportintegration.cpp (4) and
-test-romoperator.cpp (13). Nothing a test checks changes, and Linux and macOS
-compile the same values.
+std::string or a const char*: test-postoperatorcsv.cpp (13 sites),
+test-romoperator.cpp (6), test-lumpedportintegration.cpp (5),
+test-postoperator-boundary-viz.cpp (3), test-schema.cpp (3) and
+test-timeaverage.cpp (1). And uint is a glibc and macOS typedef MinGW lacks, so
+uint(N) becomes Nu in test-romoperator.cpp (25), test-lumpedportintegration.cpp
+(4) and test-spaceoperator.cpp (1). Nothing a test checks changes, and Linux and
+macOS compile the same values.
 
 diff --git a/test/unit/test-lumpedportintegration.cpp b/test/unit/test-lumpedportintegration.cpp
-index ca6b2d1..521a403 100644
+index 66c24de..22cb013 100644
 --- a/test/unit/test-lumpedportintegration.cpp
 +++ b/test/unit/test-lumpedportintegration.cpp
-@@ -71,7 +71,7 @@ TEST_CASE("LumpedPort batched voltages", "[lumped_port][Serial][Parallel][GPU]")
+@@ -303,7 +303,7 @@ TEST_CASE("LumpedPort batched voltages", "[lumped_port][Serial][Parallel][GPU]")
    CAPTURE(mesh_is_hex, order);
  
    IoData iodata{Units(1.0e-6, 7.0)};
@@ -24,7 +25,7 @@ index ca6b2d1..521a403 100644
    iodata.model.L0 = 1.0e-6;
    iodata.model.Lc = 7.0;
    iodata.model.crack_bdr_elements = false;
-@@ -88,7 +88,7 @@ TEST_CASE("LumpedPort batched voltages", "[lumped_port][Serial][Parallel][GPU]")
+@@ -320,7 +320,7 @@ TEST_CASE("LumpedPort batched voltages", "[lumped_port][Serial][Parallel][GPU]")
         json::array(
             {json::object({{"Index", 1},
                            {"R", 50.0},
@@ -33,7 +34,7 @@ index ca6b2d1..521a403 100644
                            {"Attributes", json::array({1})},
                            {"Direction", "+Y"}}),
              json::object(
-@@ -197,7 +197,7 @@ TEST_CASE("LumpedPort_BasicTests_1ElementPort_Cube321", "[lumped_port][Serial][P
+@@ -429,7 +429,7 @@ TEST_CASE("LumpedPort_BasicTests_1ElementPort_Cube321", "[lumped_port][Serial][P
    double Lc = 7.0;
  
    IoData iodata{Units(L0, Lc)};
@@ -42,7 +43,7 @@ index ca6b2d1..521a403 100644
    iodata.model.L0 = L0;
    iodata.model.Lc = Lc;
    iodata.model.crack_bdr_elements = false;
-@@ -217,7 +217,7 @@ TEST_CASE("LumpedPort_BasicTests_1ElementPort_Cube321", "[lumped_port][Serial][P
+@@ -449,7 +449,7 @@ TEST_CASE("LumpedPort_BasicTests_1ElementPort_Cube321", "[lumped_port][Serial][P
        {"PEC", json::object({{"Attributes", boundary_pec_attr}})},
        {"LumpedPort", json::array({json::object({{"Index", 1},
                                                  {"R", 50.0},
@@ -51,7 +52,7 @@ index ca6b2d1..521a403 100644
                                                  {"Attributes", json::array({1})},
                                                  {"Direction", "+Y"}})})}};
    iodata.boundaries = config::BoundaryData(boundary_json_1);
-@@ -560,7 +560,7 @@ TEST_CASE("LumpedPort_BasicTests_3ElementPort_Cube321", "[lumped_port][Serial][P
+@@ -768,7 +768,7 @@ TEST_CASE("LumpedPort_BasicTests_3ElementPort_Cube321", "[lumped_port][Serial][P
    double Lc = 7.0;
  
    IoData iodata{Units(L0, Lc)};
@@ -60,7 +61,7 @@ index ca6b2d1..521a403 100644
    iodata.model.L0 = L0;
    iodata.model.Lc = Lc;
    iodata.model.crack_bdr_elements = false;
-@@ -581,7 +581,7 @@ TEST_CASE("LumpedPort_BasicTests_3ElementPort_Cube321", "[lumped_port][Serial][P
+@@ -789,7 +789,7 @@ TEST_CASE("LumpedPort_BasicTests_3ElementPort_Cube321", "[lumped_port][Serial][P
         json::array({json::object(
             {{"Index", 1},
              {"R", 50.0},
@@ -69,7 +70,7 @@ index ca6b2d1..521a403 100644
              {"Elements",
               json::array(
                   {json::object({{"Attributes", json::array({1})},  // dx,dy=1,1
-@@ -904,7 +904,7 @@ TEST_CASE("LumpedPort_ReactiveExcitation_Cube321", "[lumped_port][Serial][Parall
+@@ -1111,7 +1111,7 @@ TEST_CASE("LumpedPort_ReactiveExcitation_Cube321", "[lumped_port][Serial][Parall
    double Lc = 7.0;
    IoData iodata{Units(L0, Lc)};
    iodata.model.mesh =
@@ -78,7 +79,7 @@ index ca6b2d1..521a403 100644
    iodata.model.L0 = L0;
    iodata.model.Lc = Lc;
    iodata.model.crack_bdr_elements = false;
-@@ -920,7 +920,7 @@ TEST_CASE("LumpedPort_ReactiveExcitation_Cube321", "[lumped_port][Serial][Parall
+@@ -1127,7 +1127,7 @@ TEST_CASE("LumpedPort_ReactiveExcitation_Cube321", "[lumped_port][Serial][Parall
  
    // Build the excited reactive port. Only include nonzero circuit elements.
    json port = {{"Index", 1},
@@ -87,11 +88,20 @@ index ca6b2d1..521a403 100644
                 {"Attributes", json::array({1})},
                 {"Direction", "+Y"}};
    if (case_R > 0.0)
+@@ -1300,7 +1300,7 @@ TEST_CASE("LumpedPort weighted excitation vector", "[lumped_port][Serial][Parall
+       [&](const json &port1, const json &port2, int excitation_idx, bool time_domain)
+   {
+     IoData iodata{Units(1.0e-6, 7.0)};
+-    iodata.model.mesh = mesh_file;
++    iodata.model.mesh = mesh_file.string();
+     iodata.model.L0 = 1.0e-6;
+     iodata.model.Lc = 7.0;
+     iodata.model.crack_bdr_elements = false;
 diff --git a/test/unit/test-postoperator-boundary-viz.cpp b/test/unit/test-postoperator-boundary-viz.cpp
-index 899904f..b966d12 100644
+index 3995a19..49b3ec4 100644
 --- a/test/unit/test-postoperator-boundary-viz.cpp
 +++ b/test/unit/test-postoperator-boundary-viz.cpp
-@@ -650,7 +650,8 @@ TEST_CASE_METHOD(test::SharedTempDir,
+@@ -651,7 +651,8 @@ TEST_CASE_METHOD(test::SharedTempDir,
  
    auto serial_mesh = MakeSmallTetInterfaceSerialMesh();
    mfem::ParMesh pmesh(comm, *serial_mesh);
@@ -101,7 +111,7 @@ index 899904f..b966d12 100644
    collection.SetBoundaryOutput(true);
    collection.SetCycle(1);
    collection.SetDataFormat(mfem::VTKFormat::BINARY32);
-@@ -773,8 +774,8 @@ TEST_CASE_METHOD(test::SharedTempDir, "CeedParaView deregisters all domain point
+@@ -774,8 +775,8 @@ TEST_CASE_METHOD(test::SharedTempDir, "CeedParaView deregisters all domain point
  
    auto serial_mesh = MakeSmallTetInterfaceSerialMesh();
    mfem::ParMesh pmesh(comm, *serial_mesh);
@@ -112,7 +122,7 @@ index 899904f..b966d12 100644
    collection.SetCycle(1);
    collection.SetDataFormat(mfem::VTKFormat::BINARY32);
    collection.SetCompressionLevel(0);
-@@ -834,7 +835,8 @@ TEST_CASE_METHOD(test::SharedTempDir,
+@@ -838,7 +839,8 @@ TEST_CASE_METHOD(test::SharedTempDir,
    int partitioning[2] = {0, 1};
    mfem::ParMesh pmesh(comm, serial_mesh, partitioning);
  
@@ -123,10 +133,10 @@ index 899904f..b966d12 100644
    collection.SetCycle(1);
    collection.SetDataFormat(mfem::VTKFormat::BINARY32);
 diff --git a/test/unit/test-postoperatorcsv.cpp b/test/unit/test-postoperatorcsv.cpp
-index ed2ea56..ab91284 100644
+index 29f1853..6d96dcb 100644
 --- a/test/unit/test-postoperatorcsv.cpp
 +++ b/test/unit/test-postoperatorcsv.cpp
-@@ -33,7 +33,7 @@ IoData load_iodata(std::string_view relative_path)
+@@ -34,7 +34,7 @@ IoData load_iodata(std::string_view relative_path)
    fs::path io_file(PALACE_TEST_DATA_DIR);
    io_file /= relative_path;
    assert(fs::exists(io_file));
@@ -134,8 +144,18 @@ index ed2ea56..ab91284 100644
 +  return IoData{io_file.string().c_str(), false};
  }
  
- std::vector<std::unique_ptr<Mesh>> load_mesh(MPI_Comm &world_comm_, IoData &iodata_)
-@@ -77,7 +77,8 @@ public:
+ // Set the excitation phase [deg] of every excited lumped port.
+@@ -100,7 +100,8 @@ public:
+   void incident_columns(bool expect_complex)
+   {
+     iodata.problem.output =
+-        fs::path(PALACE_TEST_DATA_DIR) / "postoperatorcsv_restart/restart1_test_tmp";
++        (fs::path(PALACE_TEST_DATA_DIR) / "postoperatorcsv_restart/restart1_test_tmp")
++            .string();
+     REQUIRE(iodata.solver.driven.restart == 1);  // Restart is 1 Indexed.
+     PostOperatorCSVManualTest post_op_csv{iodata, space_op};
+     if (Mpi::Root(Mpi::World()))
+@@ -137,7 +138,8 @@ public:
    void restart1_fresh_folder()
    {
      iodata.problem.output =
@@ -145,7 +165,7 @@ index ed2ea56..ab91284 100644
      REQUIRE(!fs::exists(fs::path(iodata.problem.output) /
                          "port-V.csv"));  // Restart is 1 Indexed.
  
-@@ -124,7 +125,7 @@ public:
+@@ -184,7 +186,7 @@ public:
    void restart1_restart_in_middle()
    {
      iodata.problem.output =
@@ -154,7 +174,7 @@ index ed2ea56..ab91284 100644
      REQUIRE(fs::exists(fs::path(iodata.problem.output) / "port-V.csv"));
  
      // No restart, no previous file to load.
-@@ -214,7 +215,8 @@ public:
+@@ -274,7 +276,8 @@ public:
    void restart1_restart_with_empty()
    {
      iodata.problem.output =
@@ -164,7 +184,7 @@ index ed2ea56..ab91284 100644
      REQUIRE(fs::exists(fs::path(iodata.problem.output) / "port-V.csv"));
  
      // No restart, no previous file to load.
-@@ -257,7 +259,7 @@ public:
+@@ -317,7 +320,7 @@ public:
      iodata.solver.driven.restart = 3;  // non-trivial restart for check to trigger
                                         // Try and load wrong table with incorrect width.
      iodata.problem.output =
@@ -173,7 +193,7 @@ index ed2ea56..ab91284 100644
      REQUIRE(fs::exists(fs::path(iodata.problem.output) / "port-V.csv"));
  
      PostOperatorCSVManualTest post_op_csv{iodata, space_op};
-@@ -272,7 +274,8 @@ public:
+@@ -332,7 +335,8 @@ public:
    {
      iodata.solver.driven.restart = 3 + 1;
      iodata.problem.output =
@@ -183,7 +203,7 @@ index ed2ea56..ab91284 100644
      PostOperatorCSVManualTest post_op_csv{iodata, space_op};
      if (Mpi::Root(Mpi::World()))
      {
-@@ -285,7 +288,8 @@ public:
+@@ -345,7 +349,8 @@ public:
    {
      iodata.solver.driven.restart = 3 + 1;
      iodata.problem.output =
@@ -193,7 +213,7 @@ index ed2ea56..ab91284 100644
      PostOperatorCSVManualTest post_op_csv{iodata, space_op};
      if (Mpi::Root(Mpi::World()))
      {
-@@ -297,7 +301,7 @@ public:
+@@ -357,7 +362,7 @@ public:
    void restart2_restart_in_middle_ex1()
    {
      iodata.problem.output =
@@ -202,7 +222,7 @@ index ed2ea56..ab91284 100644
      REQUIRE(fs::exists(fs::path(iodata.problem.output) / "port-V.csv"));
  
      // No restart, no previous file to load.
-@@ -389,7 +393,7 @@ public:
+@@ -449,7 +454,7 @@ public:
    void restart2_restart_in_middle_ex2()
    {
      iodata.problem.output =
@@ -211,7 +231,16 @@ index ed2ea56..ab91284 100644
      REQUIRE(fs::exists(fs::path(iodata.problem.output) / "port-V.csv"));
  
      // No restart, no previous file to load.
-@@ -450,7 +454,7 @@ public:
+@@ -520,7 +525,7 @@ public:
+       fs::copy(fs::path(PALACE_TEST_DATA_DIR) / "postoperatorcsv_restart/restart2_c14",
+                dir);
+     }
+-    iodata.problem.output = dir;
++    iodata.problem.output = dir.string();
+     iodata.solver.driven.restart = 6 + 4 + 1;  // Restart is 1 Indexed.
+     PostOperatorCSVManualTest post_op_csv{iodata, space_op};
+     if (Mpi::Root(Mpi::World()))
+@@ -541,7 +546,7 @@ public:
    void restart3_farfield_reload()
    {
      iodata.problem.output =
@@ -220,7 +249,7 @@ index ed2ea56..ab91284 100644
      REQUIRE(fs::exists(fs::path(iodata.problem.output) / "farfield-rE.csv"));
  
      SurfacePostOperator surf_post_op(iodata, space_op.GetMaterialOp(),
-@@ -538,7 +542,7 @@ public:
+@@ -629,7 +634,7 @@ public:
    void restart3_farfield_missing_data()
    {
      iodata.problem.output =
@@ -230,10 +259,10 @@ index ed2ea56..ab91284 100644
  
      iodata.solver.driven.restart = 3 + 1;  // Restart is 1 Indexed.
 diff --git a/test/unit/test-romoperator.cpp b/test/unit/test-romoperator.cpp
-index fbdee2a..d110bdd 100644
+index 77a32fc..4511e45 100644
 --- a/test/unit/test-romoperator.cpp
 +++ b/test/unit/test-romoperator.cpp
-@@ -219,7 +219,7 @@ TEST_CASE_METHOD(palace::test::PerRankTempDir, "RomOperator-Synthesis-Port-Cube1
+@@ -1426,7 +1426,7 @@ TEST_CASE_METHOD(palace::test::PerRankTempDir, "RomOperator-Synthesis-Port-Cube1
        // {"PEC", json::object({{"Attributes", json::array({})}})},
        {"LumpedPort", json::array({json::object({{"Index", 1},
                                                  {"R", port_ref_R},
@@ -242,7 +271,7 @@ index fbdee2a..d110bdd 100644
                                                  {"Attributes", json::array({100})},
                                                  {"Direction", "+X"}})})}};
  
-@@ -434,7 +434,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-Synthesis-Port-Cube32
+@@ -1641,7 +1641,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-Synthesis-Port-Cube32
                  {"R", port1_ref_R},
                  {"C", port1_ref_C},
                  {"L", port1_ref_L},
@@ -251,7 +280,7 @@ index fbdee2a..d110bdd 100644
                  {"Elements",
                   json::array(
                       {json::object({{"Attributes", json::array({1})},  // dx,dy=1,1
-@@ -445,7 +445,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-Synthesis-Port-Cube32
+@@ -1652,7 +1652,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-Synthesis-Port-Cube32
                                      {"Direction", "+X"}})})}}),
             json::object({{"Index", 2},
                           {"R", port2_ref_R},
@@ -260,7 +289,7 @@ index fbdee2a..d110bdd 100644
                           {"Elements", json::array({json::object(
                                            {{"Attributes", json::array({14})},  // dx,dy=1,1
                                             {"Direction", "+Z"}})})}})          //,
-@@ -743,12 +743,12 @@ TEST_CASE_METHOD(palace::test::PerRankTempDir, "RomOperator-Synthesis-PortOrthog
+@@ -2048,12 +2048,12 @@ TEST_CASE_METHOD(palace::test::PerRankTempDir, "RomOperator-Synthesis-PortOrthog
    setup_json["Boundaries"] = {
        {"LumpedPort", json::array({json::object({{"Index", 1},
                                                  {"R", 50.0},
@@ -275,7 +304,7 @@ index fbdee2a..d110bdd 100644
                                                  {"Attributes", json::array({102})},
                                                  {"Direction", "+X"}})})}};
  
-@@ -803,7 +803,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-UpdatePROM-LinearDepe
+@@ -2107,7 +2107,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-UpdatePROM-LinearDepe
         json::array({json::object(
             {{"Index", 1},
              {"R", 50.0},
@@ -284,7 +313,79 @@ index fbdee2a..d110bdd 100644
              {"Elements", json::array({json::object({{"Attributes", json::array({14})},
                                                      {"Direction", "+Z"}})})}})})}};
  
-@@ -885,7 +885,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+@@ -2163,7 +2163,7 @@ json DependenceTestSetup(const std::string &temp_dir, double tol, int max_its,
+        json::array({json::object(
+            {{"Index", 1},
+             {"R", 50.0},
+-            {"Excitation", uint(1)},
++            {"Excitation", 1u},
+             {"Elements", json::array({json::object({{"Attributes", json::array({14})},
+                                                     {"Direction", "+Z"}})})}})})}};
+   setup_json["Solver"] = json::object();
+@@ -2206,7 +2206,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+                  "[romoperator][Serial][Parallel]")
+ {
+   MPI_Comm world_comm = Mpi::World();
+-  IoData iodata(DependenceTestSetup(temp_dir, 1.0e-8, 200), false);
++  IoData iodata(DependenceTestSetup(temp_dir.string(), 1.0e-8, 200), false);
+   auto mesh_io = LoadScaleParMesh2(iodata, world_comm);
+   SpaceOperator space_op(iodata, mesh_io);
+   RomOperatorTest prom_op(iodata, space_op, 100);
+@@ -2257,7 +2257,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-UpdatePROM-PartialDep
+                  "[romoperator][Serial][Parallel]")
+ {
+   MPI_Comm world_comm = Mpi::World();
+-  IoData iodata(DependenceTestSetup(temp_dir, 1.0e-8, 200), false);
++  IoData iodata(DependenceTestSetup(temp_dir.string(), 1.0e-8, 200), false);
+   auto mesh_io = LoadScaleParMesh2(iodata, world_comm);
+   SpaceOperator space_op(iodata, mesh_io);
+   RomOperatorTest prom_op(iodata, space_op, 100);
+@@ -2320,7 +2320,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-UpdatePROM-DependentS
+ {
+   MPI_Comm world_comm = Mpi::World();
+   const bool synthesis = GENERATE(false, true);
+-  IoData iodata(DependenceTestSetup(temp_dir, 1.0e-8, 200, synthesis), false);
++  IoData iodata(DependenceTestSetup(temp_dir.string(), 1.0e-8, 200, synthesis), false);
+   auto mesh_io = LoadScaleParMesh2(iodata, world_comm);
+   SpaceOperator space_op(iodata, mesh_io);
+   RomOperatorTest prom_op(iodata, space_op, 10);
+@@ -2388,7 +2388,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-UpdatePROM-CertifiedS
+ {
+   MPI_Comm world_comm = Mpi::World();
+   const double tol = GENERATE(1.0e-8, 1.0e-12);
+-  IoData iodata(DependenceTestSetup(temp_dir, tol, 500), false);
++  IoData iodata(DependenceTestSetup(temp_dir.string(), tol, 500), false);
+   auto mesh_io = LoadScaleParMesh2(iodata, world_comm);
+   SpaceOperator space_op(iodata, mesh_io);
+   RomOperatorTest prom_op(iodata, space_op, 10);
+@@ -2464,7 +2464,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-SolveHDM-InitialGuess
+        json::array({json::object(
+            {{"Index", 1},
+             {"R", 50.0},
+-            {"Excitation", uint(1)},
++            {"Excitation", 1u},
+             {"Elements", json::array({json::object({{"Attributes", json::array({14})},
+                                                     {"Direction", "+Z"}})})}})})}};
+   setup_json["Solver"] = json::object();
+@@ -2530,7 +2530,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-SolveHDM-Certificatio
+ {
+   MPI_Comm world_comm = Mpi::World();
+   constexpr double tol = 1.0e-6;
+-  IoData iodata(DependenceTestSetup(temp_dir, tol, 500), false);
++  IoData iodata(DependenceTestSetup(temp_dir.string(), tol, 500), false);
+   auto mesh_io = LoadScaleParMesh2(iodata, world_comm);
+   SpaceOperator space_op(iodata, mesh_io);
+   RomOperatorTest prom_op(iodata, space_op, 10);
+@@ -2591,7 +2591,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator-SolveHDM-OperatorReus
+   // Solved to 10⁻¹², so that solutions with separately set up preconditioners agree to well
+   // below the 10⁻⁸ checked.
+   MPI_Comm world_comm = Mpi::World();
+-  IoData iodata(DependenceTestSetup(temp_dir, 1.0e-12, 500), false);
++  IoData iodata(DependenceTestSetup(temp_dir.string(), 1.0e-12, 500), false);
+   auto mesh_io = LoadScaleParMesh2(iodata, world_comm);
+   SpaceOperator space_op(iodata, mesh_io);
+   const auto &sample_f = iodata.solver.driven.sample_f;
+@@ -2704,7 +2704,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
                   {"R", port1_ref_R},
                   {"C", port1_ref_C},
                   {"L", port1_ref_L},
@@ -293,7 +394,7 @@ index fbdee2a..d110bdd 100644
                   {"IncludeInSynthesis", false},
                   {"Elements",
                    json::array({json::object(
-@@ -897,7 +897,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+@@ -2716,7 +2716,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
              json::object(
                  {{"Index", 2},
                   {"R", port2_ref_R},
@@ -302,16 +403,50 @@ index fbdee2a..d110bdd 100644
                   {"Elements", json::array({json::object({{"Attributes", json::array({14})},
                                                           {"Direction", "+Z"}})})}})})}};
  
-@@ -973,7 +973,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
-             {"R", 50.0},
-             {"L", 1.0e-9},
-             {"C", 1.0e-12},
--            {"Excitation", uint(1)},
-+            {"Excitation", 1u},
-             {"Elements", json::array({json::object({{"Attributes", json::array({14})},
-                                                     {"Direction", "+Z"}})})}})})}};
+@@ -2793,13 +2793,13 @@ json ReducedPostprocessingSetup(const fs::path &temp_dir, const json &permittivi
+                  {"R", 50.0},
+                  {"L", 1.0e-9},
+                  {"C", 1.0e-12},
+-                 {"Excitation", uint(1)},
++                 {"Excitation", 1u},
+                  {"Elements", json::array({json::object({{"Attributes", json::array({14})},
+                                                          {"Direction", "+Z"}})})}}),
+             json::object(
+                 {{"Index", 2},
+                  {"R", 50.0},
+-                 {"Excitation", uint(2)},
++                 {"Excitation", 2u},
+                  {"Elements", json::array({json::object({{"Attributes", json::array({1})},
+                                                          {"Direction", "+Y"}})})}})})}};
    setup_json["Solver"] = {
-@@ -1116,7 +1116,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+@@ -3020,7 +3020,7 @@ json WeightedExcitationSetup(const fs::path &output_dir, double amplitude, doubl
+        {"R", 50.0},
+        {"L", 1.0e-9},
+        {"C", 1.0e-12},
+-       {"Excitation", uint(1)},
++       {"Excitation", 1u},
+        {"Elements", json::array({json::object(
+                         {{"Attributes", json::array({14})}, {"Direction", "+Z"}})})}});
+   if (amplitude != 1.0 || phase != 0.0)
+@@ -3368,7 +3368,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+                                  {"Attributes", json::array({14})},
+                                  {"Mode", 1},
+                                  {"Offset", 0.5},
+-                                 {"Excitation", uint(1)}}),
++                                 {"Excitation", 1u}}),
+                    json::object({{"Index", 3},
+                                  {"Attributes", json::array({18})},
+                                  {"Mode", 1},
+@@ -3376,7 +3376,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+   setup_json["Boundaries"]["LumpedPort"] =
+       json::array({json::object({{"Index", 2},
+                                  {"R", 50.0},
+-                                 {"Excitation", uint(2)},
++                                 {"Excitation", 2u},
+                                  {"Attributes", json::array({1})},
+                                  {"Direction", "+Y"}})});
+   IoData iodata(setup_json, false);
+@@ -3504,7 +3504,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
        {"PEC", {{"Attributes", json::array({8})}}},
        {"LumpedPort", json::array({json::object({{"Index", 1},
                                                  {"Attributes", json::array({7})},
@@ -320,16 +455,61 @@ index fbdee2a..d110bdd 100644
                                                  {"R", 377.0},
                                                  {"Direction", "+X"}})})}};
    setup_json["Solver"] = {
-@@ -1199,7 +1199,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
-                                               {"Attributes", json::array({14})},
-                                               {"Mode", 1},
-                                               {"Offset", 0.0},
--                                              {"Excitation", uint(1)}}),
-+                                              {"Excitation", 1u}}),
-                                 json::object({{"Index", 2},
-                                               {"Attributes", json::array({18})},
-                                               {"Mode", 1},
-@@ -1295,7 +1295,7 @@ TEST_CASE("RomOperator-Synthesis-ExcludedExcitedRejected", "[romoperator][Serial
+@@ -3667,7 +3667,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir, "RomOperator wave ports match the
+                                  {"Attributes", json::array({14})},
+                                  {"Mode", 1},
+                                  {"Offset", 0.0},
+-                                 {"Excitation", uint(1)}}),
++                                 {"Excitation", 1u}}),
+                    json::object({{"Index", 2},
+                                  {"Attributes", json::array({18})},
+                                  {"Mode", 1},
+@@ -3703,7 +3703,7 @@ json BoundaryTermsSetup(const fs::path &temp_dir)
+   setup_json["Boundaries"] = {
+       {"LumpedPort", json::array({json::object({{"Index", 1},
+                                                 {"R", 50.0},
+-                                                {"Excitation", uint(1)},
++                                                {"Excitation", 1u},
+                                                 {"Attributes", json::array({14})},
+                                                 {"Direction", "+Z"}})})},
+       {"Absorbing", {{"Attributes", json::array({18, 19, 20})}, {"Order", 2}}},
+@@ -3808,7 +3808,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+                                                 {"Attributes", json::array({4})},
+                                                 {"R", 50.0},
+                                                 {"Direction", "+Y"},
+-                                                {"Excitation", uint(1)}})})}};
++                                                {"Excitation", 1u}})})}};
+   if (conductivity)
+   {
+     boundaries["Conductivity"] = json::array(
+@@ -3996,7 +3996,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+                                                 {"Attributes", json::array({4})},
+                                                 {"R", 50.0},
+                                                 {"Direction", "+Y"},
+-                                                {"Excitation", uint(1)}})})},
++                                                {"Excitation", 1u}})})},
+       {"RationalImpedance",
+        json::array({json::object({{"Attributes", json::array({5})},
+                                   {"Numerator", json::array({L * C, R * C, 1.0})},
+@@ -4130,7 +4130,7 @@ json PROMModelSetup(const fs::path &temp_dir, const std::string &model,
+     setup_json["Boundaries"]["LumpedPort"] = json::array({json::object(
+         {{"Index", 1},
+          {"R", 50.0},
+-         {"Excitation", uint(1)},
++         {"Excitation", 1u},
+          {"Elements", json::array({json::object(
+                           {{"Attributes", json::array({14})}, {"Direction", "+Z"}})})}})});
+   }
+@@ -4627,7 +4627,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+                  {"Offset", 0.0}};
+     if (active)
+     {
+-      port["Excitation"] = uint(1);
++      port["Excitation"] = 1u;
+     }
+     else
+     {
+@@ -4718,7 +4718,7 @@ TEST_CASE("RomOperator-Synthesis-ExcludedExcitedRejected", "[romoperator][Serial
    setup_json["Boundaries"] = {
        {"LumpedPort", json::array({json::object({{"Index", 1},
                                                  {"R", 50.0},
@@ -338,7 +518,7 @@ index fbdee2a..d110bdd 100644
                                                  {"IncludeInSynthesis", false},
                                                  {"Attributes", json::array({100})},
                                                  {"Direction", "+X"}})})}};
-@@ -1326,7 +1326,7 @@ TEST_CASE("RomOperator-Synthesis-WavePortExcludedExcitedRejected", "[romoperator
+@@ -4749,7 +4749,7 @@ TEST_CASE("RomOperator-Synthesis-WavePortExcludedExcitedRejected", "[romoperator
    setup_json["Boundaries"] = {
        {"WavePort", json::array({json::object({{"Index", 1},
                                                {"Mode", 1},
@@ -347,8 +527,17 @@ index fbdee2a..d110bdd 100644
                                                {"IncludeInSynthesis", false},
                                                {"Attributes", json::array({100})}})})}};
    setup_json["Solver"] = {{"Order", 1UL},
+@@ -4786,7 +4786,7 @@ TEST_CASE("RomOperator-Synthesis-FloquetWaveVectorRejected", "[romoperator][Seri
+                                     {"ReceiverAttributes", json::array({2})}})})}}},
+       {"LumpedPort", json::array({json::object({{"Index", 1},
+                                                 {"R", 50.0},
+-                                                {"Excitation", uint(1)},
++                                                {"Excitation", 1u},
+                                                 {"Attributes", json::array({100})},
+                                                 {"Direction", "+X"}})})}};
+   setup_json["Solver"] = {{"Order", 1UL},
 diff --git a/test/unit/test-schema.cpp b/test/unit/test-schema.cpp
-index f6ee93e..d67a3db 100644
+index 0262092..8241528 100644
 --- a/test/unit/test-schema.cpp
 +++ b/test/unit/test-schema.cpp
 @@ -199,7 +199,7 @@ TEST_CASE_METHOD(palace::test::PerRankTempDir, "Schema Validation - Config with
@@ -378,3 +567,29 @@ index f6ee93e..d67a3db 100644
    json config = json::parse(buffer);
    CHECK(config["Model"]["Mesh"] == "mesh[1-3].msh");
    CHECK(config["Problem"]["Output"] == "postpro/run[2024-09]\"[1-2]\"");
+diff --git a/test/unit/test-spaceoperator.cpp b/test/unit/test-spaceoperator.cpp
+index 5a767c8..f9603f3 100644
+--- a/test/unit/test-spaceoperator.cpp
++++ b/test/unit/test-spaceoperator.cpp
+@@ -297,7 +297,7 @@ TEST_CASE_METHOD(palace::test::SharedTempDir,
+                                     {"ReceiverAttributes", json::array({4})}})})}}},
+       {"LumpedPort", json::array({json::object({{"Index", 1},
+                                                 {"Attributes", json::array({5})},
+-                                                {"Excitation", uint(1)},
++                                                {"Excitation", 1u},
+                                                 {"R", 50.0},
+                                                 {"Direction", "+X"}})})},
+       {"Absorbing", {{"Attributes", json::array({6})}, {"Order", 2}}}};
+diff --git a/test/unit/test-timeaverage.cpp b/test/unit/test-timeaverage.cpp
+index 2a67030..e504513 100644
+--- a/test/unit/test-timeaverage.cpp
++++ b/test/unit/test-timeaverage.cpp
+@@ -339,7 +339,7 @@ TEST_CASE("Lumped port unit time-averaged incident power",
+   const double Lc = 7.0;
+   IoData iodata{Units(L0, Lc)};
+   iodata.model.mesh =
+-      fs::path(PALACE_TEST_DATA_DIR) / "lumpedport_mesh/cube_mesh_3_2_1_hex.msh";
++      (fs::path(PALACE_TEST_DATA_DIR) / "lumpedport_mesh/cube_mesh_3_2_1_hex.msh").string();
+   iodata.model.L0 = L0;
+   iodata.model.Lc = Lc;
+   iodata.model.crack_bdr_elements = false;

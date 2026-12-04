@@ -3,15 +3,15 @@ Carried patch, Windows only: Palace's C++ under MinGW.
 Three causes, five files: M_PI needs _USE_MATH_DEFINES under -std=c++20
 (one target_compile_definitions under if(MINGW)); std::filesystem::path does
 not convert to std::string where its value_type is wchar_t (a
-TableWithCSVFile constructor taking a path, and .string() at five sites);
+TableWithCSVFile constructor taking a path, and .string() at three sites:
+LoadMetadata's palace.json and the two ParaView collections);
 std::max(0L, memory) where std::distance returns long long on LLP64. All
 portable: identical behaviour on Linux and macOS.
-
 diff --git a/palace/CMakeLists.txt b/palace/CMakeLists.txt
-index bf21d57..fec0c03 100644
+index 89b5bbf..2ad4154 100644
 --- a/palace/CMakeLists.txt
 +++ b/palace/CMakeLists.txt
-@@ -345,6 +345,10 @@ endif()
+@@ -346,6 +346,10 @@ endif()
  set(LIB_TARGET_NAME libpalace)
  add_library(${LIB_TARGET_NAME} "")
  target_include_directories(${LIB_TARGET_NAME} PUBLIC ${CMAKE_SOURCE_DIR})
@@ -23,10 +23,10 @@ index bf21d57..fec0c03 100644
  
  # Add source files
 diff --git a/palace/drivers/basesolver.cpp b/palace/drivers/basesolver.cpp
-index 51ef6c0..8b55fc6 100644
+index e4ada80..56365ff 100644
 --- a/palace/drivers/basesolver.cpp
 +++ b/palace/drivers/basesolver.cpp
-@@ -114,7 +114,7 @@ namespace
+@@ -115,7 +115,7 @@ namespace
  
  json LoadMetadata(const fs::path &post_dir)
  {
@@ -35,22 +35,11 @@ index 51ef6c0..8b55fc6 100644
    std::ifstream fi(path);
    if (!fi.is_open())
    {
-@@ -127,8 +127,8 @@ void WriteMetadata(const fs::path &post_dir, const json &meta)
- {
-   // Write to a temporary file and atomically rename it into place so a concurrent reader
-   // (e.g. an external monitor polling palace.json mid-run) never observes a partial file.
--  std::string path = post_dir / "palace.json";
--  std::string tmp_path = post_dir / "palace.json.tmp";
-+  std::string path = (post_dir / "palace.json").string();
-+  std::string tmp_path = (post_dir / "palace.json.tmp").string();
-   {
-     std::ofstream fo(tmp_path);
-     if (!fo.is_open())
 diff --git a/palace/drivers/drivensolver.cpp b/palace/drivers/drivensolver.cpp
-index ce402dd..8588684 100644
+index 3234abc..b8cb89e 100644
 --- a/palace/drivers/drivensolver.cpp
 +++ b/palace/drivers/drivensolver.cpp
-@@ -348,7 +348,7 @@ ErrorIndicator DrivenSolver::SweepAdaptive(SpaceOperator &space_op) const
+@@ -462,7 +462,7 @@ ErrorIndicator DrivenSolver::SweepAdaptive(SpaceOperator &space_op) const
      auto memory = std::distance(max_errors.rbegin(),
                                  std::find_if(max_errors.rbegin(), max_errors.rend(),
                                               [=](auto x) { return x > offline_tol; }));
@@ -60,10 +49,10 @@ index ce402dd..8588684 100644
      // Greedy procedure for basis construction (offline phase). Basis is initialized with
      // solutions at frequency sweep endpoints and explicit sample frequencies.
 diff --git a/palace/models/postoperator.cpp b/palace/models/postoperator.cpp
-index 3a4ec9b..2a0231b 100644
+index 52d908a..fa2ab67 100644
 --- a/palace/models/postoperator.cpp
 +++ b/palace/models/postoperator.cpp
-@@ -771,8 +771,8 @@ void PostOperator<solver_t>::InitializeParaviewDataCollection(
+@@ -866,8 +866,8 @@ void PostOperator<solver_t>::InitializeParaviewDataCollection(
      paraview_dir_b /= sub_folder_name;
    }
    // Set up postprocessing for output to disk.
@@ -74,15 +63,6 @@ index 3a4ec9b..2a0231b 100644
  
    const mfem::VTKFormat format = mfem::VTKFormat::BINARY32;
    const bool use_ho = true;
-@@ -1565,7 +1565,7 @@ void PostOperator<solver_t>::WriteMFEMGridFunctionsFinal(const ErrorIndicator *i
- 
-   // Save ParMesh files; necessary to visualize grid functions.
-   fs::path mesh_filename = fs::path(gridfunction_output_dir) / "mesh";
--  mesh.Save(mesh_filename);
-+  mesh.Save(mesh_filename.string());
- 
-   mesh::NondimensionalizeMesh(mesh, mesh_Lc0);
-   Mpi::Barrier(fem_op->GetComm());
 diff --git a/palace/utils/tablecsv.hpp b/palace/utils/tablecsv.hpp
 index bd0df3f..aed81d3 100644
 --- a/palace/utils/tablecsv.hpp

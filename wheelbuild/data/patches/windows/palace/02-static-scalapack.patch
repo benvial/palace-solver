@@ -6,12 +6,11 @@ and MPI references have to follow it on the link line, in two places:
 cmake/ExternalMFEM.cmake, for MFEM's FindSTRUMPACK and FindMUMPS tests, and
 palace/CMakeLists.txt, whose find_library branch makes SCALAPACK::SCALAPACK a
 bare UNKNOWN IMPORTED target. Not specific to Windows; worth sending upstream.
-
 diff --git a/cmake/ExternalMFEM.cmake b/cmake/ExternalMFEM.cmake
-index a6bb721..7a4d6e4 100644
+index 7ab79e1..21b950e 100644
 --- a/cmake/ExternalMFEM.cmake
 +++ b/cmake/ExternalMFEM.cmake
-@@ -304,10 +304,29 @@ Intel C++ compiler for MUMPS and STRUMPACK dependencies")
+@@ -306,10 +306,29 @@ Intel C++ compiler for MUMPS and STRUMPACK dependencies")
      endif()
    endif()
  
@@ -36,21 +35,21 @@ index a6bb721..7a4d6e4 100644
 +
    # Configure STRUMPACK
    if(PALACE_WITH_STRUMPACK)
-     set(STRUMPACK_REQUIRED_PACKAGES "ParMETIS" "METIS" "LAPACK" "BLAS" "MPI" "MPI_Fortran")
+     set(STRUMPACK_REQUIRED_PACKAGES ${SOLVER_METIS_PACKAGES} "LAPACK" "BLAS" "MPI" "MPI_Fortran")
 -    set(STRUMPACK_REQUIRED_LIBRARIES ${SCALAPACK_LIBRARIES} ${STRUMPACK_MUMPS_GFORTRAN_LIBRARY})
 +    set(STRUMPACK_REQUIRED_LIBRARIES ${SCALAPACK_LINK_LIBRARIES} ${STRUMPACK_MUMPS_GFORTRAN_LIBRARY})
      if(NOT "${STRUMPACK_EXTRA_LIBRARIES}" STREQUAL "")
        list(PREPEND STRUMPACK_REQUIRED_LIBRARIES ${STRUMPACK_EXTRA_LIBRARIES})
      endif()
-@@ -332,6 +351,7 @@ Intel C++ compiler for MUMPS and STRUMPACK dependencies")
+@@ -334,6 +353,7 @@ Intel C++ compiler for MUMPS and STRUMPACK dependencies")
    endif()
  
    # Configure MUMPS
 +  string(REPLACE ";" "$<SEMICOLON>" SCALAPACK_LINK_LIBRARIES_ESCAPED "${SCALAPACK_LINK_LIBRARIES}")
    if(PALACE_WITH_MUMPS)
-     set(MUMPS_REQUIRED_PACKAGES "ParMETIS" "METIS" "LAPACK" "BLAS" "MPI" "MPI_Fortran" "Threads")
+     set(MUMPS_REQUIRED_PACKAGES ${SOLVER_METIS_PACKAGES} "LAPACK" "BLAS" "MPI" "MPI_Fortran" "Threads")
      if(PALACE_WITH_OPENMP)
-@@ -341,7 +361,7 @@ Intel C++ compiler for MUMPS and STRUMPACK dependencies")
+@@ -343,7 +363,7 @@ Intel C++ compiler for MUMPS and STRUMPACK dependencies")
      list(APPEND MFEM_OPTIONS
        "-DMUMPS_DIR=${CMAKE_INSTALL_PREFIX}"
        "-DMUMPS_REQUIRED_PACKAGES=${MUMPS_REQUIRED_PACKAGES}"
@@ -60,10 +59,10 @@ index a6bb721..7a4d6e4 100644
    endif()
  
 diff --git a/palace/CMakeLists.txt b/palace/CMakeLists.txt
-index 89fdef2..4816f3a 100644
+index b03dcfc..89b5bbf 100644
 --- a/palace/CMakeLists.txt
 +++ b/palace/CMakeLists.txt
-@@ -521,6 +521,12 @@ if(PALACE_WITH_STRUMPACK OR PALACE_WITH_MUMPS)
+@@ -588,6 +588,12 @@ if(PALACE_WITH_STRUMPACK OR PALACE_WITH_MUMPS)
      add_library(SCALAPACK::SCALAPACK UNKNOWN IMPORTED)
      set_target_properties(SCALAPACK::SCALAPACK PROPERTIES
        IMPORTED_LOCATION "${SCALAPACK_LIBRARY}")
