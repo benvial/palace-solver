@@ -134,7 +134,7 @@ def test_the_linux_vector_is_unchanged_by_the_windows_arm():
     assert arguments == LINUX_VECTOR
 
 
-def test_the_darwin_vector_is_the_linux_one_plus_the_link_path():
+def test_the_darwin_vector_is_the_linux_one_plus_mumps_flag_and_link_path():
     arguments = superbuild.cmake_arguments(
         source_dir=Path("/build/palace-0.18.1"),
         install_prefix=Path("/build/install"),
@@ -144,6 +144,7 @@ def test_the_darwin_vector_is_the_linux_one_plus_the_link_path():
 
     assert arguments == [
         *LINUX_VECTOR[:-1],
+        "-DCMAKE_Fortran_FLAGS=-DAVOID_MPI_IN_PLACE",
         "-DCMAKE_EXE_LINKER_FLAGS=-L/build/install/lib",
         "-DCMAKE_SHARED_LINKER_FLAGS=-L/build/install/lib",
         LINUX_VECTOR[-1],
@@ -472,3 +473,19 @@ def test_a_configure_that_keeps_failing_fails_the_build(tmp_path, monkeypatch):
         superbuild.configure_with_retries(["cmake", "src"], cwd=tmp_path)
 
     assert len(calls) == len(superbuild.CONFIGURE_RETRY_DELAYS) + 1
+
+
+def test_darwin_keeps_the_compile_flags_beside_the_mumps_fortran_flag():
+    """MUMPS has to see AVOID_MPI_IN_PLACE on macOS, or its complex solves with
+    a distributed right-hand side segfault; see DARWIN_FORTRAN_FLAGS."""
+    arguments = superbuild.cmake_arguments(
+        source_dir=Path("/build/palace-0.18.1"),
+        install_prefix=Path("/build/install"),
+        mpi_home=Path("/build/install"),
+        compile_flags="-O3",
+        system="Darwin",
+    )
+
+    assert "-DCMAKE_C_FLAGS=-O3" in arguments
+    assert "-DCMAKE_CXX_FLAGS=-O3" in arguments
+    assert "-DCMAKE_Fortran_FLAGS=-O3 -DAVOID_MPI_IN_PLACE" in arguments
