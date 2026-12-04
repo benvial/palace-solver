@@ -1054,13 +1054,14 @@ def test_the_gate_keeps_its_ceilings(named_step):
     assert "timeout=3600" in script
 
 
-def test_windows_cuts_a_hung_unit_entry_short():
-    """The excluded symlink case hangs on two ranks under MS-MPI (palace-tests
-    ticket 08); left to the 600 s entry timeout it spends that much of the step."""
+def test_windows_keeps_the_common_unit_entry_limit():
+    """Windows once cut its entries at 300 s to shorten the excluded symlink
+    case's hang on two ranks (palace-tests ticket 08). Palace 0.20.0's slowest
+    eigenmode driver entry outlived that there, so every row now has 600 s."""
     script = (ROOT / "scripts" / "upstream-test-gate.sh").read_text()
     windows = script[script.index("MINGW* | MSYS*)\n    jobs=") :]
 
-    assert "unit_timeout=300" in windows[: windows.index(";;")]
+    assert "unit_timeout=" not in windows[: windows.index(";;")]
 
 
 def test_the_windows_gate_runs_the_ctest_the_build_pinned():

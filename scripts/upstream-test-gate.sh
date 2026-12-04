@@ -67,12 +67,12 @@ case "$(uname -s)" in
     # MS-MPI's mpiexec, which the [Parallel] and regression entries run under,
     # then starts its ranks on this machine only.
     export MSMPI_LOCAL_ONLY=1
-    # The excluded symlink case cannot set itself up here, and on two ranks
-    # rank 0 throws before a barrier rank 1 then waits at forever. It counts
-    # as not passing either way, so it is cut short rather than left to spend
-    # 600 s of the step. The slowest unit entry at 0.18.1, "3D libCEED
-    # Operators" on one rank, took about 70 s here.
-    unit_timeout=300
+    # No shorter entry limit here. One used to cut short the excluded symlink
+    # case, which on two ranks hangs: rank 0 throws before a barrier rank 1
+    # then waits at forever. But Windows runs the eigenmode driver entries 4-7
+    # times slower than Linux, and Palace 0.20.0's "warning of a wave port or
+    # an absorbing boundary with a frequency-dependent material", about 70 s on
+    # Linux and macOS, timed out at 300 s here on one rank and on two.
     ;;
   *)
     echo "the upstream test gate does not run on $(uname -s)" >&2
