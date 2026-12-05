@@ -1,0 +1,31 @@
+Carried patch, Windows only: the unit tests' scoped environment variable under MinGW.
+
+Palace 0.20.0's test/unit/test-helpers.hpp sets and restores a variable with
+POSIX setenv and unsetenv, which MinGW does not declare, so test/unit stopped
+compiling. Under _WIN32 both become _putenv_s, which with an empty value
+removes the variable. Windows cannot hold a variable set to "", so a test that
+set one would see it unset; none does. Linux and macOS compile the same code.
+
+diff --git a/test/unit/test-helpers.hpp b/test/unit/test-helpers.hpp
+--- a/test/unit/test-helpers.hpp
++++ b/test/unit/test-helpers.hpp
+@@ -33,6 +33,11 @@
+ 
+   void Set(const char *value)
+   {
++#if defined(_WIN32)
++    // MinGW has no setenv or unsetenv. _putenv_s with an empty value removes the
++    // variable, which is also how Windows stores one set to "".
++    _putenv_s(name.c_str(), value ? value : "");
++#else
+     if (value)
+     {
+       setenv(name.c_str(), value, 1);
+@@ -41,6 +46,7 @@
+     {
+       unsetenv(name.c_str());
+     }
++#endif
+   }
+ 
+ public:

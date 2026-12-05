@@ -1020,9 +1020,6 @@ def test_each_sweep_runs_on_windows_under_msys2_and_elsewhere_under_bash(
     assert named_step(other)["if"].startswith("runner.os != 'Windows'")
     assert named_step(windows)["if"].startswith("runner.os == 'Windows'")
     assert named_step(windows)["shell"] == "msys2 {0}"
-    assert (
-        named_step(other)["timeout-minutes"] == named_step(windows)["timeout-minutes"]
-    )
 
 
 def test_windows_judges_on_the_setup_python_interpreter(named_step):
@@ -1048,19 +1045,23 @@ def test_the_gate_keeps_its_ceilings(named_step):
     for other, windows in SWEEPS.items():
         ceiling = 30 if "unit tests" in other else 180
         assert named_step(other)["timeout-minutes"] == ceiling
-        assert named_step(windows)["timeout-minutes"] == ceiling
+        # Windows unit entries run to 900 s, not 600 s: raised by the user at
+        # Palace 0.20.0.
+        windows_ceiling = 45 if "unit tests" in other else ceiling
+        assert named_step(windows)["timeout-minutes"] == windows_ceiling
     script = (ROOT / "scripts" / "upstream-test-gate.sh").read_text()
     assert "unit_timeout=600" in script
     assert "timeout=3600" in script
 
 
-def test_windows_cuts_a_hung_unit_entry_short():
-    """The excluded symlink case hangs on two ranks under MS-MPI (palace-tests
-    ticket 08); left to the 600 s entry timeout it spends that much of the step."""
+def test_windows_gives_slow_unit_entries_more_time():
+    """Palace 0.20.0's eigenmode wave-port warning case takes about 70 s on
+    Linux and macOS and up to 303 s on Windows, whose entries once stopped at
+    300 s (palace-tests ticket 08). The user raised the Windows ceilings."""
     script = (ROOT / "scripts" / "upstream-test-gate.sh").read_text()
     windows = script[script.index("MINGW* | MSYS*)\n    jobs=") :]
 
-    assert "unit_timeout=300" in windows[: windows.index(";;")]
+    assert "unit_timeout=900" in windows[: windows.index(";;")]
 
 
 def test_the_windows_gate_runs_the_ctest_the_build_pinned():

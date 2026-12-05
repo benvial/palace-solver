@@ -155,10 +155,13 @@ SYSTEM_LIBRARY_LICENSES = {
 #: which MSYS2's ``mingw-w64-msmpi`` builds and distributes under the MIT
 #: license; ``libwinpthread`` is mingw-w64's POSIX threads library, which the
 #: GCC runtime links; ``zlib1`` is the toolchain's zlib, which Palace's
-#: ``find_package(ZLIB)`` finds there. They count as covered only in a Windows
-#: wheel, whose notices are the only ones that carry their texts.
+#: ``find_package(ZLIB)`` finds there. MSYS2's zlib 1.4 renamed that DLL
+#: ``libz-1.dll``, whose stem is ``libz``; both stay listed, so a build image
+#: on either side of the rename audits clean. They count as covered only in a
+#: Windows wheel, whose notices are the only ones that carry their texts.
 WINDOWS_RUNTIME_LIBRARIES = {
     "libmsmpifec": "MIT",
+    "libz": "Zlib",
     "libwinpthread": "MIT AND BSD-3-Clause",
     "msmpi": "LicenseRef-Microsoft-MPI-Redistributable",
     "zlib1": "Zlib",
@@ -217,7 +220,8 @@ _LGPL_2_1_TEXT = _DATA / "LGPL-2.1.txt"
 # COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt and
 # mingw-w64-libraries/winpthreads/COPYING at mingw-w64 4564ee4b5, the commit
 # MSYS2's crt and winpthreads packages build and install those files from, and
-# zlib-LICENSE.txt is LICENSE of zlib 1.3.2, the release MSYS2's zlib packages.
+# zlib-LICENSE.txt is LICENSE of zlib 1.3.2, unchanged in 1.4, the release
+# MSYS2's zlib packages since it renamed the DLL ``libz-1.dll``.
 _MSMPI_EULA_TEXT = _DATA / "MicrosoftMPI_Redistributable_EULA.txt"
 _MSMPI_TPN_TEXT = _DATA / "MPI_Redistributables_TPN.txt"
 _MSMPI_MIT_TEXT = _DATA / "Microsoft-MPI-LICENSE.txt"
@@ -635,13 +639,15 @@ def _windows_sections(ships: Callable[[str], bool]) -> list[str]:
                 _WINPTHREADS_TEXT.read_text(encoding="utf-8"),
             )
         )
-    if ships("zlib1"):
-        sections.append(
-            _section(
-                "zlib1 (zlib, vendored from the build toolchain)",
-                _ZLIB_TEXT.read_text(encoding="utf-8"),
+    # zlib1 before MSYS2's zlib 1.4, libz after; one image ships one of them.
+    for zlib in ("zlib1", "libz"):
+        if ships(zlib):
+            sections.append(
+                _section(
+                    f"{zlib} (zlib, vendored from the build toolchain)",
+                    _ZLIB_TEXT.read_text(encoding="utf-8"),
+                )
             )
-        )
     sections.append(
         _section(
             "mingw-w64 runtime (linked statically into every Windows binary)",

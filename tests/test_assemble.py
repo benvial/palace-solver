@@ -115,6 +115,18 @@ def test_repair_command_vendors_every_library_including_mpi(tmp_path):
     assert command[command.index("--plat") + 1] == platforms.platform_tag()
 
 
+def test_repair_command_strips_the_vendored_libraries(tmp_path):
+    """Without it the 0.20.0 x86_64 wheel was over PyPI's per-file limit."""
+    command = assemble.repair_command(
+        wheel=tmp_path / "dist" / "palace_solver-0.17.0-py3-none-linux_x86_64.whl",
+        output_dir=tmp_path / "wheelhouse",
+        system="Linux",
+        machine="x86_64",
+    )
+
+    assert "--strip" in command
+
+
 def test_retag_command_forces_the_python_agnostic_tag(tmp_path):
     wheel = tmp_path / "palace_solver-0.17.0-cp313-cp313-manylinux_2_28_x86_64.whl"
     command = assemble.retag_command(wheel)

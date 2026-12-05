@@ -41,11 +41,15 @@ def test_the_kept_cases_cpp_is_the_pinned_palaces():
     assert CASES.is_file(), f"copy test/unit/regression/cases.cpp to {CASES}"
 
 
-def test_the_pinned_cases_cpp_parses_into_64_cases():
-    cases = wheel_regression.parse_cases(_pinned())
+def test_the_pinned_cases_cpp_parses_into_101_cases():
+    cases = _by_name(wheel_regression.parse_cases(_pinned()))
 
-    assert len(cases) == 64
-    assert "transmon_coarse" not in _by_name(cases)  # [Long]
+    assert len(cases) == 101
+    assert "transmon_coarse" not in cases  # [Long]
+    # Guarded on SLEPc, which the superbuild builds, and on more than 36
+    # processes, where the run uses two.
+    assert "cylinder_cavity_impedance_conductivity_slp" in cases
+    assert "cube_lumped_adaptive_loose" in cases
 
 
 def test_the_parser_reads_options_as_upstream_sets_them():
@@ -69,7 +73,7 @@ def test_the_parser_reads_options_as_upstream_sets_them():
         "Error (Bkwd.)",
         "Error (Abs.)",
     )
-    assert "\u03ba_ext" in cases["cpw_lumped_eigen"].options.excluded_columns
+    assert cases["cpw_lumped_eigen"].options.abs_columns == ("\u03ba_ext",)
 
     synth = cases["adapter_driven_synth"].options
     assert synth.min_rows == 5
@@ -79,6 +83,14 @@ def test_the_parser_reads_options_as_upstream_sets_them():
     assert "rom-coupled-S" in synth.unstored_files
 
     assert math.isinf(cases["cpw_wave_adaptive"].options.rtol)
+
+    lossy = cases["cylinder_driven_wave_tm_lossy_synth"].options
+    assert "rom-eigenvalues.csv" in lossy.required_unstored_files
+
+    # opts_z is a copy handed to a custom check: its rtol is not the case's.
+    conductivity = cases["coaxial_wave_conductivity"].options
+    assert conductivity.rtol == 1.0e-3
+    assert set(conductivity.custom_checks) == {"port-S.csv", "port-Z.csv"}
 
 
 def test_every_custom_check_file_is_recorded_as_structure_only():
@@ -91,7 +103,8 @@ def test_every_custom_check_file_is_recorded_as_structure_only():
     assert ("cpw2d_thin", "mode-V.csv") in checked
     assert ("floquet_wave", "port-floquet-S.csv") in checked
     assert ("adapter_driven_synth", "port-S.csv") in checked
-    assert len(checked) == 27
+    assert ("coaxial_wave_losstan", "port-S.csv") in checked
+    assert len(checked) == 49
 
 
 @pytest.mark.parametrize(
@@ -185,6 +198,88 @@ def test_a_statement_after_the_run_is_refused():
 
     with pytest.raises(CasesError, match="after RunRegressionCase"):
         wheel_regression.parse_cases(text)
+
+
+def _guarded(guard):
+    return f"""TEST_CASE("a", "[Regression]")
+    {{
+      {guard}
+      palace::test::RegressionOptions opts;
+      palace::test::RunRegressionCase("dir", "a.json", "", opts);
+    }}"""
+
+
+@pytest.mark.parametrize(
+    ("guard", "runs"),
+    [
+        ('#if !defined(PALACE_WITH_SLEPC)\n  SKIP("no SLEPc");\n#endif', True),
+        ('#if !defined(PALACE_WITH_CUDA)\n  SKIP("no CUDA");\n#endif', False),
+        ('if (palace::Mpi::Size(palace::Mpi::World()) > 2) { SKIP("few"); }', True),
+        ('if (palace::Mpi::Size(palace::Mpi::World()) > 1) { SKIP("few"); }', False),
+    ],
+)
+def test_a_skip_guard_is_resolved_for_the_wheel_run(guard, runs):
+    """Feature guards follow FEATURE_FLAGS, rank guards follow RANKS (2)."""
+    text = (
+        _guarded(guard)
+        + '\nTEST_CASE("b", "[Regression]") {'
+        + (
+            "palace::test::RegressionOptions opts;"
+            'palace::test::RunRegressionCase("dir", "b.json", "", opts); }'
+        )
+    )
+
+    names = [case.name for case in wheel_regression.parse_cases(text)]
+
+    assert names == (["a", "b"] if runs else ["b"])
+
+
+@pytest.mark.parametrize(
+    "guard",
+    [
+        '#if !defined(PALACE_WITH_NOTHING)\n  SKIP("x");\n#endif',
+        'SKIP("always");',
+        '#if defined(PALACE_WITH_SLEPC)\n  SKIP("x");\n#endif',
+    ],
+)
+def test_an_unknown_skip_is_refused(guard):
+    with pytest.raises(CasesError):
+        wheel_regression.parse_cases(_guarded(guard))
+
+
+def test_a_copy_of_opts_is_parsed_and_left_to_its_custom_check():
+    text = """TEST_CASE("a", "[Regression]")
+    {
+      palace::test::RegressionOptions opts;
+      opts.rtol = 1.0e-3;
+      auto opts_z = opts;
+      opts_z.rtol = 2.0e-2;
+      opts.custom_checks["port-Z.csv"] = TestWavePortInputImpedance(1, opts_z);
+      palace::test::RunRegressionCase("dir", "a.json", "", opts);
+    }"""
+
+    (case,) = wheel_regression.parse_cases(text)
+
+    assert case.options == Options(rtol=1.0e-3, custom_checks=("port-Z.csv",))
+    with pytest.raises(CasesError, match="not a form"):
+        wheel_regression.parse_cases(text.replace("2.0e-2", "two"))
+    with pytest.raises(CasesError, match="statement"):
+        wheel_regression.parse_cases(text.replace("auto opts_z = opts;", ""))
+
+
+def test_a_constant_of_a_declared_struct_is_allowed():
+    case = """TEST_CASE("a", "[Regression]")
+    {
+      palace::test::RegressionOptions opts;
+      const Line line{2.08, 0.1, 0.81915e-3};
+      palace::test::RunRegressionCase("dir", "a.json", "", opts);
+    }"""
+
+    (parsed,) = wheel_regression.parse_cases("struct Line { double a; };\n" + case)
+
+    assert parsed.name == "a"
+    with pytest.raises(CasesError, match="statement"):
+        wheel_regression.parse_cases(case)
 
 
 def test_comments_and_non_regression_cases_are_ignored():
@@ -389,6 +484,23 @@ def test_an_unstored_file_is_dropped_and_an_excluded_one_only_present(tmp_path):
         unstored_files=("rom-Linv",), excluded_files=("rom-eigenvectors",)
     )
 
+    assert not wheel_regression.compare_case(
+        options, output=output, reference=reference, iterations=0, config="case.json"
+    ).problems
+
+
+def test_a_required_unstored_file_must_be_written(tmp_path):
+    output, reference = _trees(tmp_path, REFERENCE, REFERENCE)
+    options = Options(
+        unstored_files=("rom-eigen",), required_unstored_files=("rom-eigenvalues.csv",)
+    )
+
+    problems = wheel_regression.compare_case(
+        options, output=output, reference=reference, iterations=0, config="case.json"
+    ).problems
+    assert problems == ["missing unstored CSV files: rom-eigenvalues.csv"]
+
+    _csv(output / "rom-eigenvalues.csv", [[1.0, 1.0, 1.0, 1.0]])
     assert not wheel_regression.compare_case(
         options, output=output, reference=reference, iterations=0, config="case.json"
     ).problems

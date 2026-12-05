@@ -7,13 +7,12 @@ code page, where ω becomes '?', so Catch2 matched no test and the entry
 failed with "No tests ran". On _WIN32 test/unit/main.cpp hands Catch2 the
 UTF-8 of GetCommandLineW() instead. Only how the runner reads its arguments
 changes; Linux and macOS read argv as before.
-
 diff --git a/test/unit/main.cpp b/test/unit/main.cpp
-index 6b765db..848a939 100644
+index 46c448e..a14e9ac 100644
 --- a/test/unit/main.cpp
 +++ b/test/unit/main.cpp
-@@ -17,6 +17,15 @@
- #include <StrumpackConfig.hpp>
+@@ -24,6 +24,15 @@
+ #error "Configure with -DPALACE_MFEM_USE_EXCEPTIONS=ON, or use mfem+exceptions in Spack"
  #endif
  
 +#if defined(_WIN32)
@@ -28,7 +27,7 @@ index 6b765db..848a939 100644
  using namespace palace;
  
  // Global test options configurable from command line.
-@@ -85,7 +94,31 @@ int main(int argc, char *argv[])
+@@ -92,7 +101,31 @@ int main(int argc, char *argv[])
    session.cli(cli);
  
    // Let Catch2 (using Clara) parse the command line.

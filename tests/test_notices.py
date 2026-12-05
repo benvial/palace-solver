@@ -595,6 +595,8 @@ def _windows_prefix(root: Path) -> Path:
         ("msmpi.dll", "msmpi"),
         # zlib's own Windows name, whose 1 is not a libtool version.
         ("zlib1.dll", "zlib1"),
+        # The same zlib from MSYS2's 1.4 package, libtool-named.
+        ("libz-1.dll", "libz"),
         ("MSMPI.DLL", "msmpi"),
     ],
 )
@@ -726,6 +728,23 @@ def test_audit_fails_when_windows_notices_came_from_another_payload(tmp_path):
         notices.audit_wheel(wheel=wheel, install_prefix=prefix)
 
 
+def test_audit_passes_a_windows_wheel_carrying_msys2_zlib_1_4(tmp_path):
+    """MSYS2's zlib 1.4 ships libz-1.dll where 1.3 shipped zlib1.dll."""
+    vendored = [
+        "libz-1.dll" if name == "zlib1.dll" else name for name in _WINDOWS_VENDORED
+    ]
+    text = _windows_notices(tmp_path, vendored)
+    wheel = _windows_wheel_carrying(
+        tmp_path / _WINDOWS_WHEEL, vendored, notices_text=text
+    )
+    prefix = _windows_prefix(tmp_path / "install")
+
+    notices.audit_wheel(wheel=wheel, install_prefix=prefix)
+
+    assert "\nlibz (zlib, vendored from the build toolchain)\n" in text
+    assert "zlib1" not in text
+
+
 def test_audit_fails_on_an_unaccounted_windows_dll(tmp_path):
     """msmpires.dll is deliberately not shipped; if it arrives, it has no notice."""
     vendored = [*_WINDOWS_VENDORED, "msmpires.dll"]
@@ -768,6 +787,7 @@ def test_linux_and_macos_notices_carry_no_windows_text(tmp_path):
 def test_each_windows_runtime_library_is_pinned_to_its_own_license():
     assert notices.WINDOWS_RUNTIME_LIBRARIES == {
         "libmsmpifec": "MIT",
+        "libz": "Zlib",
         "libwinpthread": "MIT AND BSD-3-Clause",
         "msmpi": "LicenseRef-Microsoft-MPI-Redistributable",
         "zlib1": "Zlib",

@@ -50,6 +50,9 @@ FEATURE_FLAGS = (
     # ILP64 BLAS/LAPACK, which upstream marks experimental.
     "-DPALACE_WITH_64BIT_BLAS_INT=OFF",
     "-DPALACE_WITH_OPENMP=ON",
+    # Optional and off by default since Palace 0.20.0; the wheels have always
+    # shipped it, so "ColumnOrdering": "ParMETIS" keeps meaning ParMETIS.
+    "-DPALACE_WITH_PARMETIS=ON",
     "-DPALACE_WITH_SUPERLU=ON",
     "-DPALACE_WITH_STRUMPACK=ON",
     "-DPALACE_WITH_STRUMPACK_BUTTERFLYPACK=OFF",
@@ -62,6 +65,11 @@ FEATURE_FLAGS = (
     # Drives the transient solver. On by default upstream since 0.17.0,
     # and named here because the wheel ships the libraries either way.
     "-DPALACE_WITH_SUNDIALS=ON",
+    # Palace 0.20.0 refuses to build its unit tests without it, and the
+    # upstream test gate runs them. The shipped MFEM then throws where it used
+    # to call MPI_Abort: nothing catches it, so an MFEM error ends the run by
+    # std::terminate (SIGABRT) instead of exit 1, with the same message.
+    "-DPALACE_MFEM_USE_EXCEPTIONS=ON",
 )
 
 
@@ -140,6 +148,19 @@ def mpi_home(prefix: Path) -> Path:
     return mpich.validate(prefix)
 
 
+#: Fortran flags for every sub-project on macOS, for MUMPS. Apple's linker
+#: gives each dylib its own copy of a Fortran COMMON block where ELF merges
+#: them, so libmumps_common's ``MPI_IN_PLACE`` (in MPICH's ``mpif.h`` COMMON)
+#: is not the sentinel libmpifort compares against. MPICH then reads it as an
+#: ordinary send buffer: ``MUMPS_SOL_RHSMAPINFO`` filled its rank map from the
+#: memory after it, and every complex solve with a distributed right-hand side,
+#: which Palace 0.20.0 does, ended in a segfault in
+#: ``ZMUMPS_SCATTER_DIST_RHS``. MUMPS guards every ``MPI_IN_PLACE`` with this
+#: macro and has a separate-buffer branch for each. No other sub-project reads
+#: it.
+DARWIN_FORTRAN_FLAGS = "-DAVOID_MPI_IN_PLACE"
+
+
 def cmake_arguments(
     *,
     source_dir: Path,
@@ -170,12 +191,16 @@ def cmake_arguments(
         f"-DMPI_HOME={mpi_home}",
         *FEATURE_FLAGS,
     ]
-    if compile_flags is not None:
-        arguments += [
-            f"-DCMAKE_{language}_FLAGS={compile_flags}"
-            for language in ("C", "CXX", "Fortran")
-        ]
-    if (system or platform.system()) == "Darwin":
+    darwin = (system or platform.system()) == "Darwin"
+    flags = dict.fromkeys(("C", "CXX", "Fortran"), compile_flags)
+    if darwin:
+        flags["Fortran"] = " ".join(filter(None, (compile_flags, DARWIN_FORTRAN_FLAGS)))
+    arguments += [
+        f"-DCMAKE_{language}_FLAGS={value}"
+        for language, value in flags.items()
+        if value is not None
+    ]
+    if darwin:
         # Palace links some STRUMPACK companions by bare package name --
         # palace/CMakeLists.txt loops over zfp, slate, lapackpp, blaspp and
         # ptscotch and emits a plain `-lzfp` — and Apple's linker searches no

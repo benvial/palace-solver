@@ -11,13 +11,12 @@ needs, the test link then fails with undefined compress2 and compressBound
 from MFEM's vtk.cpp. palace.exe links in libpalace's order and never noticed.
 Here the test links zlib itself only when libpalace has not. Shared builds
 link as before; not specific to Windows.
-
 diff --git a/test/unit/CMakeLists.txt b/test/unit/CMakeLists.txt
-index 5ff5ad5..59b5e0a 100644
+index 20a39ee..3b8c1a2 100644
 --- a/test/unit/CMakeLists.txt
 +++ b/test/unit/CMakeLists.txt
-@@ -81,10 +81,13 @@ target_link_libraries(unit-tests
-           )
+@@ -139,10 +139,13 @@ if(PALACE_WITH_ARPACK AND NOT APPLE)
+ endif()
  
  # The PostOperator boundary-viz regression decodes MFEM's compressed binary VTU output
 -# when MFEM is built with zlib support.

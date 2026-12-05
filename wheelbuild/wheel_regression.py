@@ -15,13 +15,21 @@ strict: a statement, option or custom-check factory it does not know raises,
 so a Palace bump that changes the harness stops the run instead of drifting
 past it.
 
-Upstream registers custom checks, through eleven factories and two inline
-lambdas (far-field magnitudes, complex magnitudes and values, port S-parameters,
-Floquet dB, wave-port losslessness and input impedance, absorbing reflection,
-ROM eigenvalues and both ROM round-trips). They are left out: the files they
+Upstream registers custom checks, through twenty-three factories and two
+inline lambdas (far-field magnitudes and dipole patterns, complex magnitudes and
+values, port S-parameters, Floquet dB and absorbing boundaries, wave-port
+losslessness, impedance and analytic lines, dielectric slabs, error-indicator
+bounds, probe polarization, absorbing reflection, ROM eigenvalues and both ROM
+round-trips). Some take a copy of ``opts`` or a constant of a struct
+``cases.cpp`` declares; those statements feed the check only. They are left
+out: the files they
 own get the structure checks only. They encode numerical semantics the gate
 owns, and a packaging fault garbles every file of a case, not one. Revisit only
 if a packaging bug ever shows up that only such a file would catch.
+
+The cases declared with ``TEST_CASE_METHOD`` drive Palace in-process rather
+than through ``RunRegressionCase`` (five at 0.20.0, all circuit-synthesis or
+Lorentz-pair checks). They are not run here; the gate runs them.
 
 The verdict reuses the gate's **test exclusions** and their accountability
 rules (:func:`wheelbuild.upstream_gate.judge`), with the exclusions scoped to
@@ -54,7 +62,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from wheelbuild import upstream_gate
+from wheelbuild import superbuild, upstream_gate
 
 #: The custom-check factories ``cases.cpp`` may register. A file one of them
 #: owns is checked for structure only (see the module docstring).
@@ -71,6 +79,18 @@ CUSTOM_CHECKS = frozenset(
         "CompareRomEigenvalues",
         "TestWavePortCoupledRoundTrip",
         "TestWavePortSRoundTrip",
+        "TestDielectricSlab",
+        "TestDipolePowerBalance",
+        "TestFarfieldDipole",
+        "TestErrorIndicatorBounds",
+        "TestWavePortMatchedLine",
+        "TestWavePortAnalyticLine",
+        "TestWavePortAnalyticImpedance",
+        "TestWavePortShortedGuide",
+        "TestBoundaryModeLossyImpedance",
+        "TestFloquetAbsorbingReflection",
+        "TestFloquetAbsorbingEigen",
+        "TestProbePolarization",
     }
 )
 CUSTOM_CHECK_REASON = (
@@ -134,6 +154,7 @@ class Options:
     abs_columns: tuple[str, ...] = ()
     excluded_files: tuple[str, ...] = ()
     unstored_files: tuple[str, ...] = ()
+    required_unstored_files: tuple[str, ...] = ()
     skip_rowcount: bool = False
     max_rows: int | None = None
     min_rows: int | None = None
@@ -155,7 +176,13 @@ class Case:
 
 _FLOAT_OPTIONS = frozenset({"rtol", "atol"})
 _LIST_OPTIONS = frozenset(
-    {"excluded_columns", "abs_columns", "excluded_files", "unstored_files"}
+    {
+        "excluded_columns",
+        "abs_columns",
+        "excluded_files",
+        "unstored_files",
+        "required_unstored_files",
+    }
 )
 _BOOL_OPTIONS = frozenset({"skip_rowcount", "paraview_fields", "gridfunction_fields"})
 _COUNT_OPTIONS = frozenset({"max_rows", "min_rows"})
@@ -320,6 +347,7 @@ def parse_cases(text: str) -> tuple[Case, ...]:
     """
     source = strip_cpp_comments(text)
     lists, policies = _constants(source)
+    structs = frozenset(re.findall(rf"\bstruct\s+({_IDENTIFIER})\s*\{{", source))
     cases: list[Case] = []
     header = re.compile(rf"TEST_CASE\s*\(\s*({_STRING})\s*,\s*({_STRING})\s*\)")
     position = 0
@@ -329,7 +357,10 @@ def parse_cases(text: str) -> tuple[Case, ...]:
         if "[Regression]" not in tags or "[Long]" in tags:
             continue
         try:
-            cases.append(_parse_case(name, body, lists, policies))
+            body, skipped = _skip_guard(body)
+            if skipped:
+                continue
+            cases.append(_parse_case(name, body, lists, policies, structs))
         except CasesError as error:
             raise CasesError(f"case {name!r}: {error}") from None
     if not cases:
@@ -338,6 +369,41 @@ def parse_cases(text: str) -> tuple[Case, ...]:
     if len(set(names)) != len(names):
         raise CasesError("a case name is registered twice")
     return tuple(cases)
+
+
+#: A guard that skips the case when Palace lacks a feature. The wheel run
+#: follows the superbuild's FEATURE_FLAGS, which must name the feature.
+_FEATURE_GUARD = re.compile(
+    rf"\s*#if !defined\((PALACE_WITH_\w+)\)\s*SKIP\(\s*{_STRING}\s*\)\s*;\s*#endif\s*"
+)
+#: A guard that skips the case above a number of MPI processes.
+_RANK_GUARD = re.compile(
+    r"\s*if\s*\(\s*palace::Mpi::Size\(\s*palace::Mpi::World\(\s*\)\s*\)\s*>\s*"
+    rf"([0-9]+)\s*\)\s*\{{\s*SKIP\(\s*{_STRING}\s*\)\s*;\s*\}}"
+)
+
+
+def _skip_guard(body: str) -> tuple[str, bool]:
+    """A case body with its leading ``SKIP`` guard removed, and whether it skips.
+
+    Upstream guards a case on a Palace feature or on the number of MPI
+    processes. Each is resolved here for :data:`RANKS` and the superbuild's
+    :data:`~wheelbuild.superbuild.FEATURE_FLAGS`; any other ``SKIP`` or
+    preprocessor directive is left for the statement parser to refuse.
+
+    Raises:
+        CasesError: If the guard names a feature FEATURE_FLAGS does not set.
+    """
+    if guard := _FEATURE_GUARD.match(body):
+        feature = guard[1]
+        if f"-D{feature}=ON" in superbuild.FEATURE_FLAGS:
+            return body[guard.end() :], False
+        if f"-D{feature}=OFF" in superbuild.FEATURE_FLAGS:
+            return body[guard.end() :], True
+        raise CasesError(f"SKIP guard on {feature}, which FEATURE_FLAGS does not set")
+    if guard := _RANK_GUARD.match(body):
+        return body[guard.end() :], int(guard[1]) < RANKS
+    return body, False
 
 
 _RUN = re.compile(
@@ -356,6 +422,11 @@ _INLINE_CHECK = re.compile(
 )
 _CAPTURED_FACTORY = re.compile(rf"{_IDENTIFIER} ?= ?({_IDENTIFIER}) ?\(")
 _ASSIGNMENT = re.compile(rf"opts\.({_IDENTIFIER}) ?= ?(.+)")
+#: A constant a custom check takes: ``const LossyCoaxialLine line{2.08, 0.1};``.
+_LOCAL = re.compile(rf"const ({_IDENTIFIER}) {_IDENTIFIER} ?\{{[-+0-9.eE, ]*\}}")
+#: A copy of opts handed to a custom check: ``auto opts_z = opts;``.
+_COPY = re.compile(rf"auto ({_IDENTIFIER}) ?= ?opts")
+_COPY_ASSIGNMENT = re.compile(rf"({_IDENTIFIER})\.({_IDENTIFIER}) ?= ?(.+)")
 
 
 def _checked_file(statement: str) -> str | None:
@@ -380,10 +451,12 @@ def _parse_case(
     body: str,
     lists: Mapping[str, tuple[str, ...]],
     policies: frozenset[str],
+    structs: frozenset[str] = frozenset(),
 ) -> Case:
     values: dict[str, Any] = {}
     checks: list[str] = []
     runs: list[tuple[str, str, str]] = []
+    copies: dict[str, set[str]] = {}
     for statement in _statements(body):
         if runs:
             raise CasesError(f"statement after RunRegressionCase: {statement!r}")
@@ -395,12 +468,43 @@ def _parse_case(
             if option[1] in values:
                 raise CasesError(f"opts.{option[1]} is set twice")
             values[option[1]] = _option(option[1], option[2], lists, policies)
-        else:
+        elif not _feeds_a_check(statement, copies, structs, lists, policies):
             raise CasesError(f"unknown statement {statement!r}")
     if not runs:
         raise CasesError("never calls RunRegressionCase")
     values = {key: value for key, value in values.items() if key not in _POLICY_OPTIONS}
     return Case(name, *runs[0], options=Options(**values, custom_checks=tuple(checks)))
+
+
+def _feeds_a_check(
+    statement: str,
+    copies: dict[str, set[str]],
+    structs: frozenset[str],
+    lists: Mapping[str, tuple[str, ...]],
+    policies: frozenset[str],
+) -> bool:
+    """Whether ``statement`` only builds an argument for a custom check.
+
+    That is a constant of a struct ``cases.cpp`` declares, such as the analytic
+    line a check compares against, or a copy of ``opts`` and its assignments.
+    Custom checks are left out, so these are dropped; a copy's options are
+    still parsed, so a form the parser lacks stops the run. ``copies`` maps
+    each copy declared so far to the options set on it.
+    """
+    if (local := _LOCAL.fullmatch(statement)) and local[1] in structs:
+        return True
+    if (copy := _COPY.fullmatch(statement)) and copy[1] != "opts":
+        if copy[1] in copies:
+            raise CasesError(f"{copy[1]} is declared twice")
+        copies[copy[1]] = set()
+        return True
+    if (option := _COPY_ASSIGNMENT.fullmatch(statement)) and option[1] in copies:
+        if option[2] in copies[option[1]]:
+            raise CasesError(f"{option[1]}.{option[2]} is set twice")
+        copies[option[1]].add(option[2])
+        _option(option[2], option[3], lists, policies)
+        return True
+    return False
 
 
 def _statements(body: str) -> list[str]:
@@ -859,6 +963,32 @@ def expected_metadata(iterations: int, config: str) -> frozenset[str]:
     )
 
 
+def _structure_problems(
+    got: Listing, want: Listing, options: Options, *, iterations: int, config: str
+) -> list[str]:
+    """The files and directories missing from the live tree, or extra in it.
+
+    Unstored files are dropped from the live CSV files, after checking that
+    those which must be written are.
+    """
+    problems: list[str] = []
+    if unwritten := sorted(set(options.required_unstored_files) - got.csv_files):
+        problems.append(f"missing unstored CSV files: {', '.join(unwritten)}")
+    live_csv = {
+        name for name in got.csv_files if not _matches(name, options.unstored_files)
+    }
+    for label, present, required in (
+        ("directories", got.directories, expected_directories(iterations, options)),
+        ("CSV files", live_csv, want.csv_files),
+        ("metadata files", got.other_files, expected_metadata(iterations, config)),
+    ):
+        if missing := sorted(set(required) - set(present)):
+            problems.append(f"missing {label}: {', '.join(missing)}")
+        if extra := sorted(set(present) - set(required)):
+            problems.append(f"unexpected {label}: {', '.join(extra)}")
+    return problems
+
+
 def compare_case(
     options: Options, *, output: Path, reference: Path, iterations: int, config: str
 ) -> Comparison:
@@ -881,18 +1011,9 @@ def compare_case(
     got, want = list_postpro(output), list_postpro(reference)
     if not output.is_dir():
         comparison.problems.append(f"no output directory {output}")
-    live_csv = {
-        name for name in got.csv_files if not _matches(name, options.unstored_files)
-    }
-    for label, present, required in (
-        ("directories", got.directories, expected_directories(iterations, options)),
-        ("CSV files", live_csv, want.csv_files),
-        ("metadata files", got.other_files, expected_metadata(iterations, config)),
-    ):
-        if missing := sorted(set(required) - set(present)):
-            comparison.problems.append(f"missing {label}: {', '.join(missing)}")
-        if extra := sorted(set(present) - set(required)):
-            comparison.problems.append(f"unexpected {label}: {', '.join(extra)}")
+    comparison.problems.extend(
+        _structure_problems(got, want, options, iterations=iterations, config=config)
+    )
     for name in sorted(want.csv_files):
         if not (output / name).is_file():
             continue
