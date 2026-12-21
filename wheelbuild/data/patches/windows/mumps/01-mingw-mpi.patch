@@ -5,6 +5,13 @@ default visibility"). Backport of scivision/mumps 09a718d177 (from MSYS2's
 0004-mpi-module.patch): the four files switch to USE MPI. Retires with the
 first wrapper pin bump past it.
 
+Modification notice: the MPI declarations come from "USE MPI" instead of
+"INCLUDE 'mpif.h'", and the count and displacement arguments of the
+MPI_ALLGATHERV, MPI_GATHERV and MPI_REDUCE_SCATTER calls are passed as whole
+arrays instead of as their first element. Carried by palace-solver since
+2026-10-02; backported from scivision/mumps commit 09a718d177 (2026-10-01),
+which is based on MSYS2's 0004-mpi-module.patch.
+
 The one exception to "every carried patch is checked before the first
 compile": this patch adds cmake/mumps_mingw_mpi.patch to the scivision CMake
 wrapper, which applies it at MUMPS's configure to a MUMPS tarball the wrapper

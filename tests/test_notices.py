@@ -1,6 +1,7 @@
 import fnmatch
 import hashlib
 import ntpath
+import subprocess
 import zipfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,6 +28,10 @@ def _superbuild_tree(root: Path, licensed: dict[str, str]) -> Path:
         checkout = extern / name
         checkout.mkdir(parents=True)
         (checkout / "LICENSE").write_text(text)
+    if "mumps" in licensed:
+        unpacked = extern / "mumps-build" / "_deps" / "mumps_upstream-src"
+        unpacked.mkdir(parents=True)
+        (unpacked / "VERSION").write_text("MUMPS 5.9.1\nMon Jul 20 09:00:43 UTC 2026\n")
     return root
 
 
@@ -65,7 +70,7 @@ def test_harvest_includes_the_cecill_c_text_and_a_mumps_source_pointer(tmp_path)
 
     text = output.read_text()
     assert "CeCILL-C FREE SOFTWARE LICENSE AGREEMENT" in text
-    assert notices.MUMPS_SOURCE_URL in text
+    assert "https://mumps-solver.org/MUMPS_5.9.1.tar.gz" in text
 
 
 def test_harvest_finds_licenses_named_copying_in_nested_checkouts(tmp_path):
@@ -93,7 +98,6 @@ def test_harvest_also_covers_dependencies_outside_the_required_list(tmp_path):
 def test_harvest_lists_each_license_once_across_source_and_build_directories(tmp_path):
     source_root = _full_tree(tmp_path / "build")
     build_dir = source_root / "extern" / "mumps-build"
-    build_dir.mkdir()
     (build_dir / "LICENSE").write_text("mumps license text")
 
     text = notices.harvest(
@@ -147,7 +151,103 @@ def test_mumps_note_identifies_the_redistributed_source_checkout(tmp_path):
     ).read_text()
 
     assert "MUMPS_5.7.3" in text
-    assert notices.MUMPS_SOURCE_URL in text
+    assert "https://mumps-solver.org/MUMPS_5.9.1.tar.gz" in text
+
+
+def test_mumps_source_pointer_follows_the_release_that_was_built(tmp_path):
+    source_root = _full_tree(tmp_path / "build")
+    version = next(source_root.rglob(notices.MUMPS_VERSION_FILE))
+    version.write_text("MUMPS 5.10.0\nsome date\n")
+
+    text = notices.render([source_root])
+
+    assert "https://mumps-solver.org/MUMPS_5.10.0.tar.gz" in text
+    assert "MUMPS_5.9.1" not in text
+
+
+def test_harvest_fails_when_the_mumps_release_built_is_unknown(tmp_path):
+    source_root = _full_tree(tmp_path / "build")
+    next(source_root.rglob(notices.MUMPS_VERSION_FILE)).unlink()
+
+    with pytest.raises(notices.MumpsNoticeError, match="found none"):
+        notices.render([source_root])
+
+
+def test_mumps_note_claims_no_modification_where_mumps_is_not_patched(tmp_path):
+    text = notices.render([_full_tree(tmp_path / "build")])
+
+    assert "MUMPS was modified" not in text
+    assert ".patch" not in text
+
+
+def test_windows_mumps_note_identifies_and_documents_the_modification(tmp_path):
+    """CeCILL-C 5.3: identified, documented, same license, source accessible."""
+    text = notices.render(
+        [_full_tree(tmp_path / "build")], system="Windows", vendored={"msmpi"}
+    )
+
+    note = text.split("MUMPS redistribution (CeCILL-C)", 1)[1]
+    note = note.split("CeCILL-C license text", 1)[0]
+    revision = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=notices.REPOSITORY_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    assert "MUMPS was modified for this wheel" in note
+    assert "modifications are distributed under the CeCILL-C license" in note
+    for precision in "cdsz":
+        assert f"src/{precision}ana_aux_par.F" in note
+    assert "USE MPI" in note
+    assert "MPI_REDUCE_SCATTER" in note
+    assert (
+        f"https://github.com/benvial/palace-solver/blob/{revision}/"
+        "wheelbuild/data/patches/windows/mumps/01-mingw-mpi.patch\n"
+    ) in note
+
+
+_INNER_PATCH = """\
+Carried patch, Windows only: an example.
+
+{notice}diff --git a/cmake/inner.patch b/cmake/inner.patch
+--- /dev/null
++++ b/cmake/inner.patch
+@@ -0,0 +1,2 @@
++--- a/src/example.F
+++++ b/src/example.F
+"""
+
+
+def _mumps_patch(root: Path, name: str, text: str) -> None:
+    (root / "mumps").mkdir(parents=True, exist_ok=True)
+    (root / "mumps" / name).write_text(text)
+
+
+def test_mumps_modifications_follow_the_carried_patches(tmp_path):
+    described = "Modification notice: an example\nof a change.\n\n"
+    _mumps_patch(tmp_path, "01-a.patch", _INNER_PATCH.format(notice=described))
+    # Changes the CMake wrapper alone, which is not MUMPS's source.
+    _mumps_patch(tmp_path, "02-b.patch", "--- a/CMakeLists.txt\n+++ b/CMakeLists.txt\n")
+
+    found = notices.mumps_modifications(revision="0" * 40, root=tmp_path)
+
+    assert [(m.files, m.description) for m in found] == [
+        (("src/example.F",), "an example of a change.")
+    ]
+    assert found[0].url.endswith(f"/{'0' * 40}/{notices.PATCH_PATH}/mumps/01-a.patch")
+
+
+def test_a_mumps_patch_that_does_not_describe_its_change_is_refused(tmp_path):
+    _mumps_patch(tmp_path, "01-a.patch", _INNER_PATCH.format(notice=""))
+
+    with pytest.raises(notices.MumpsNoticeError, match="Modification notice:"):
+        notices.mumps_modifications(revision="0" * 40, root=tmp_path)
+
+
+def test_the_patch_link_needs_a_revision(tmp_path):
+    with pytest.raises(notices.MumpsNoticeError, match="git names none"):
+        notices.repository_revision(tmp_path)
 
 
 def test_harvest_covers_vendored_runtimes_built_outside_the_superbuild(tmp_path):

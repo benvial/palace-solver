@@ -3,7 +3,9 @@
 The wheel redistributes every dependency the superbuild compiles, so the
 binary distribution must carry their license texts. MUMPS is the strict case:
 CeCILL-C redistribution requires the license text and a pointer to the
-corresponding sources, both added here on top of the harvested files.
+corresponding sources, both added here on top of the harvested files. Where the
+build patches MUMPS, as on Windows, it also requires the modifications to be
+identified, documented and available, which the note takes from the patches.
 
 The harvest fails the build when a known dependency contributes no license
 file, so a superbuild layout change cannot silently drop a notice.
@@ -71,8 +73,11 @@ import subprocess
 import sys
 import zipfile
 from collections.abc import Callable, Collection, Sequence
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
+
+from wheelbuild import patches
 
 #: Dependencies compiled into the wheel. A missing license file for any of
 #: these fails the build. ``mpich`` and ``openblas`` are built beside the
@@ -100,8 +105,26 @@ WINDOWS_REQUIRED_DEPENDENCIES = tuple(
     name for name in REQUIRED_DEPENDENCIES if name != "mpich"
 )
 
-#: Where the CeCILL-C obligation's "corresponding sources" pointer aims.
-MUMPS_SOURCE_URL = "https://mumps-solver.org/index.php?page=dwnld"
+#: Where the CeCILL-C obligation's "corresponding sources" pointer aims: the
+#: archive of the release that was built, which is also what the superbuild
+#: fetches. The site's download page offers the latest release only.
+MUMPS_SOURCE_URL = "https://mumps-solver.org/MUMPS_{version}.tar.gz"
+
+#: MUMPS's own version file, in the tree the superbuild unpacks the archive to.
+MUMPS_VERSION_FILE = "mumps_upstream-src/VERSION"
+
+#: A file of this repository at a fixed revision.
+REPOSITORY_FILE_URL = "https://github.com/benvial/palace-solver/blob/{revision}/{path}"
+
+#: The root of this repository, which :data:`REPOSITORY_FILE_URL` paths start at.
+REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
+
+#: Where the carried patches are in this repository.
+PATCH_PATH = patches.PATCH_ROOT.relative_to(REPOSITORY_ROOT).as_posix()
+
+#: What introduces the paragraph of a MUMPS patch's header that the notices
+#: reproduce as the description of the modification.
+MODIFICATION_NOTICE = "Modification notice:"
 
 #: The license of the GCC runtime libraries, as an SPDX expression. The
 #: Exception permits this redistribution but does not remove the obligation to
@@ -274,15 +297,154 @@ those headers carry is in Microsoft's third-party notices above.
 """
 
 
-def _mumps_note(checkouts: list[str]) -> str:
-    """Render the CeCILL-C obligation note, naming the sources redistributed."""
+@dataclass(frozen=True)
+class MumpsModification:
+    """A carried patch that changes MUMPS's own sources."""
+
+    #: The changed files, relative to the MUMPS source tree.
+    files: tuple[str, ...]
+    #: What the patch does to them, from its header.
+    description: str
+    #: The patch in this repository, at the revision that was built.
+    url: str
+
+
+def _patched_mumps_files(patch_text: str) -> tuple[str, ...]:
+    """The MUMPS source files a carried MUMPS patch changes.
+
+    A carried patch applies to the CMake wrapper MUMPS is built through, and
+    changes MUMPS itself by adding a patch that the wrapper applies to the
+    sources it fetches. The headers of that inner patch are therefore added
+    lines of the outer one, which is what tells the two sets of files apart.
+    """
+    return tuple(re.findall(r"^\+\+\+\+ b/(\S+)", patch_text, flags=re.MULTILINE))
+
+
+def _modification_description(patch: Path, patch_text: str) -> str:
+    """The modification notice in a patch's header, as one line."""
+    header = patch_text.split("\ndiff --git ", 1)[0]
+    for paragraph in header.split("\n\n"):
+        if paragraph.startswith(MODIFICATION_NOTICE):
+            return " ".join(paragraph.removeprefix(MODIFICATION_NOTICE).split())
+    raise MumpsNoticeError(
+        f"{patch} changes MUMPS's sources, so its header needs a "
+        f"'{MODIFICATION_NOTICE}' paragraph for the notices to reproduce"
+    )
+
+
+def repository_revision(root: Path = REPOSITORY_ROOT) -> str:
+    """The commit of this repository the build runs from."""
+    result = subprocess.run(
+        # A runner's checkout can belong to another account than the build's,
+        # and git then refuses to read it unless told that it is safe.
+        ["git", "-c", "safe.directory=*", "rev-parse", "HEAD"],
+        cwd=root,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    revision = result.stdout.strip()
+    if result.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40,64}", revision):
+        raise MumpsNoticeError(
+            "the notices link to the MUMPS patch at the revision that was built, "
+            f"and git names none for {root}: {result.stderr.strip()}"
+        )
+    return revision
+
+
+def mumps_modifications(
+    *, revision: str | None = None, root: Path = patches.PATCH_ROOT
+) -> list[MumpsModification]:
+    """The changes the Windows build makes to MUMPS's sources.
+
+    Read from the carried patches themselves, which are the ones the build
+    applies, so that the notices follow a patch that is edited, added or
+    retired. The other platforms carry none: Palace's superbuild patches only
+    the CMake wrapper, and the wrapper only adds its own CMake files.
+
+    Args:
+        revision: The commit the patch links name; defaults to the checkout's.
+        root: The patch root.
+
+    Returns:
+        One entry per patch that changes MUMPS's sources, in apply order.
+
+    Raises:
+        MumpsNoticeError: If a patch does not describe its change, or the
+            revision cannot be told.
+    """
+    modifications = []
+    for patch in patches.owner_patches("mumps", root=root):
+        text = patch.read_text(encoding="utf-8")
+        files = _patched_mumps_files(text)
+        if not files:
+            continue
+        revision = revision or repository_revision()
+        path = f"{PATCH_PATH}/{patch.relative_to(root).as_posix()}"
+        modifications.append(
+            MumpsModification(
+                files=files,
+                description=_modification_description(patch, text),
+                url=REPOSITORY_FILE_URL.format(revision=revision, path=path),
+            )
+        )
+    return modifications
+
+
+def _mumps_version(source_roots: Sequence[Path]) -> str:
+    """The MUMPS release that was built, from the unpacked sources."""
+    found = {
+        match.group(1)
+        for root in source_roots
+        for path in root.rglob(MUMPS_VERSION_FILE)
+        if (match := re.match(r"MUMPS (\d+(?:\.\d+)+)", path.read_text("utf-8")))
+    }
+    if len(found) != 1:
+        searched = ", ".join(str(root) for root in source_roots)
+        raise MumpsNoticeError(
+            "the notices link to the sources of the MUMPS release that was built, "
+            f"so {MUMPS_VERSION_FILE} must name exactly one under {searched}; "
+            f"found {', '.join(sorted(found)) or 'none'}"
+        )
+    return found.pop()
+
+
+def _mumps_note(
+    checkouts: list[str],
+    version: str,
+    modifications: Sequence[MumpsModification] = (),
+) -> str:
+    """Render the CeCILL-C obligation note, naming the sources redistributed.
+
+    Args:
+        checkouts: The MUMPS checkouts that were harvested.
+        version: The MUMPS release they hold.
+        modifications: The changes made to its sources, which CeCILL-C's
+            article 5.3 wants identified, documented, under the same license
+            and accessible as source.
+    """
     identification = ", ".join(checkouts) if checkouts else "see the section above"
-    return (
+    source_url = MUMPS_SOURCE_URL.format(version=version)
+    note = (
         "MUMPS is distributed under the CeCILL-C license. Its complete license "
         "text is reproduced below. The binary in this wheel was built from the "
         f"MUMPS source checkout(s) {identification}, whose corresponding sources "
-        f"are available from {MUMPS_SOURCE_URL}.\n"
+        f"are available from {source_url}.\n"
     )
+    if not modifications:
+        return note
+    note += (
+        "\nMUMPS was modified for this wheel. The modifications are distributed "
+        "under the CeCILL-C license, like MUMPS itself. The modified source is "
+        "the MUMPS release linked above with the following applied:\n"
+    )
+    for modification in modifications:
+        note += (
+            f"\n- Modified files: {', '.join(modification.files)}\n"
+            f"  Modification: {modification.description}\n"
+            f"  Patch: {modification.url}\n"
+        )
+    return note
 
 
 def _gcc_release(gcc_version: str | None) -> str:
@@ -380,6 +542,10 @@ def _ask(executable: str, flag: str) -> str | None:
     except (OSError, subprocess.CalledProcessError):
         return None
     return completed.stdout.strip() or None
+
+
+class MumpsNoticeError(RuntimeError):
+    """The MUMPS note cannot state the sources or the modifications built."""
 
 
 class MissingLicenseError(RuntimeError):
@@ -492,6 +658,8 @@ def render(
 
     Raises:
         MissingLicenseError: If a required dependency has no license file.
+        MumpsNoticeError: If the MUMPS release built, or a change made to it,
+            cannot be stated.
         NoVendoredLibrariesError: If a Windows payload names no library.
         ValueError: If a Windows rendering is not given its payload.
     """
@@ -527,7 +695,11 @@ def render(
     sections.append(
         _section(
             "MUMPS redistribution (CeCILL-C)",
-            _mumps_note(_mumps_checkouts(collected)),
+            _mumps_note(
+                _mumps_checkouts(collected),
+                _mumps_version(source_roots),
+                mumps_modifications() if windows else (),
+            ),
         )
     )
     sections.append(
