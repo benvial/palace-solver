@@ -83,6 +83,7 @@ REQUIRED_DEPENDENCIES = (
     "hypre",
     "libceed",
     "libxsmm",
+    "metis",
     "mfem",
     "mpich",
     "mumps",
@@ -403,7 +404,7 @@ def collect(source_roots: Sequence[Path]) -> dict[str, list[Path]]:
     dependency, and the build directory often copies the license file, so
     identical texts are reported once. Every checkout is harvested, not only
     the ones in :data:`REQUIRED_DEPENDENCIES`, because the superbuild also
-    pulls in prerequisites (ScaLAPACK, METIS, ...) whose notices must ship too.
+    pulls in prerequisites (ScaLAPACK, fmt, ...) whose notices must ship too.
 
     Args:
         source_roots: Trees to walk — the superbuild directory plus the source
