@@ -48,7 +48,7 @@ venv="$build_root/venv"
 
 mkdir -p "$build_root" "$output_dir"
 
-# ZFP and friends install into lib64 on RHEL-family systems while Palace links
+# Some dependencies install into lib64 on RHEL-family systems while Palace links
 # <prefix>/lib, so the two spellings are made the same directory up front.
 PYTHONPATH="$repo_root" python3 -m wheelbuild.prefix --prefix "$install_prefix"
 
@@ -65,8 +65,8 @@ export PATH="$venv/bin:$PATH"
 export LD_LIBRARY_PATH="$install_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 echo "==> MPICH (vendored into the wheel)"
-# The PyPI mpich wheel is C-only, and Palace needs Fortran MPI for MUMPS,
-# ARPACK and STRUMPACK, so MPICH is built here and shipped in the wheel.
+# The PyPI mpich wheel is C-only, and Palace needs Fortran MPI for MUMPS
+# and ARPACK, so MPICH is built here and shipped in the wheel.
 mpich_version="$(PYTHONPATH="$repo_root" python3 -c 'from palace_solver import MPICH_VERSION; print(MPICH_VERSION)')"
 mpich_source="$build_root/mpich-$mpich_version"
 if [[ ! -d "$mpich_source" ]]; then

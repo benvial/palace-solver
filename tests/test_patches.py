@@ -36,7 +36,6 @@ CARRIED = [
     "libxsmm/01-llp64.patch",
     "libxsmm/02-win64-trans-a.patch",
     "libceed/01-windows.patch",
-    "strumpack/01-llp64.patch",
     "mumps/01-mingw-mpi.patch",
     "mfem/01-binary-ifgzstream.patch",
     "mfem/02-windows-path-separators.patch",
@@ -113,7 +112,6 @@ def test_the_pre_pass_builds_one_patch_target_per_dependency():
     assert patches.patch_targets() == [
         "libxsmm-patch",
         "libCEED-patch",
-        "strumpack-patch",
         "mumps-patch",
         "mfem-patch",
     ]
@@ -362,9 +360,9 @@ def test_a_dependency_the_pre_pass_did_not_fetch_fails_by_name(tmp_path, root):
     build_dir = tmp_path / "superbuild"
     _dependency_trees(build_dir)
     _dependency_patches(root)
-    subprocess.run(["rm", "-rf", str(build_dir / "extern" / "STRUMPACK")], check=True)
+    subprocess.run(["rm", "-rf", str(build_dir / "extern" / "mumps")], check=True)
 
-    with pytest.raises(patches.PatchError, match="strumpack-patch"):
+    with pytest.raises(patches.PatchError, match="mumps-patch"):
         patches.apply_dependencies(build_dir, root=root)
 
 

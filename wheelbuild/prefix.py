@@ -2,9 +2,10 @@
 
 Projects that use CMake's ``GNUInstallDirs`` install into ``lib64`` on
 RHEL-family systems, while others (and MPICH's and OpenBLAS's own build
-systems) use ``lib``. In the Palace superbuild the two disagree: ZFP installs
-``libzfp.so`` into ``lib64`` and Palace links ``<prefix>/lib/libzfp.so``, so
-the build fails with ``cannot find -lzfp``.
+systems) use ``lib``. In the Palace superbuild the two can disagree, and the
+build then fails. It did with ZFP, which the wheels no longer build: it
+installed ``libzfp.so`` into ``lib64`` while Palace linked
+``<prefix>/lib/libzfp.so``.
 
 Making ``lib64`` a symlink to ``lib`` before anything is built means both
 spellings resolve to the same files whichever convention a sub-project picks.

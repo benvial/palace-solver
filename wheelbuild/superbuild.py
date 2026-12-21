@@ -1,10 +1,11 @@
 """Drive Palace's CMake superbuild with the feature set the spec pins.
 
 The flag set is deliberately maximal: packaging concerns never trim a solver
-feature. The one exception is ParMETIS, whose license does not allow the wheel
-to carry it. Every ``PALACE_WITH_*`` cache option the release defines is named
-here, including the ones set to their upstream default, so a default that
-changes upstream cannot quietly change what the wheel ships.
+feature. The exceptions are ParMETIS, SuperLU_DIST and STRUMPACK, which the
+wheel may not redistribute; see :mod:`wheelbuild.excluded`. Every
+``PALACE_WITH_*`` cache option the release defines is named here, including the
+ones set to their upstream default, so a default that changes upstream cannot
+quietly change what the wheel ships.
 
 MPI comes from the MPICH built by :mod:`wheelbuild.mpich`, which is the same
 MPICH the wheel vendors, so the solver runs against exactly what it was
@@ -29,11 +30,11 @@ import time
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
-from wheelbuild import mpich, parmetis, patches
+from wheelbuild import excluded, mpich, patches
 from wheelbuild._process import check_call
 
 #: Palace feature flags, in spec order. Never trimmed for packaging reasons,
-#: ParMETIS apart, which the wheel may not redistribute.
+#: apart from the libraries of :mod:`wheelbuild.excluded`.
 FEATURE_FLAGS = (
     "-DCMAKE_BUILD_TYPE=Release",
     "-DBUILD_SHARED_LIBS=ON",
@@ -53,14 +54,18 @@ FEATURE_FLAGS = (
     "-DPALACE_WITH_64BIT_BLAS_INT=OFF",
     "-DPALACE_WITH_OPENMP=ON",
     # Its license does not allow redistribution without prior approval, so the
-    # wheels cannot ship it; see wheelbuild.parmetis. METIS (Apache-2.0) orders
-    # for every direct solver instead, and Palace falls back to it, with a
-    # warning, when a configuration asks for "ColumnOrdering": "ParMETIS".
+    # wheels cannot ship it; see wheelbuild.excluded. METIS (Apache-2.0) orders
+    # for MUMPS instead, and Palace falls back to it, with a warning, when a
+    # configuration asks for "ColumnOrdering": "ParMETIS".
     "-DPALACE_WITH_PARMETIS=OFF",
-    "-DPALACE_WITH_SUPERLU=ON",
-    "-DPALACE_WITH_STRUMPACK=ON",
+    # Both contain HSL's MC64, which may not be passed on without its authors'
+    # consent; see wheelbuild.excluded. That leaves MUMPS as the sparse direct
+    # solver, and so as what "Default" means for frequency-domain problems.
+    "-DPALACE_WITH_SUPERLU=OFF",
+    "-DPALACE_WITH_STRUMPACK=OFF",
+    # Options of STRUMPACK's, which mean nothing without it.
     "-DPALACE_WITH_STRUMPACK_BUTTERFLYPACK=OFF",
-    "-DPALACE_WITH_STRUMPACK_ZFP=ON",
+    "-DPALACE_WITH_STRUMPACK_ZFP=OFF",
     "-DPALACE_WITH_MUMPS=ON",
     "-DPALACE_WITH_SLEPC=ON",
     "-DPALACE_WITH_ARPACK=ON",
@@ -136,7 +141,7 @@ def windows_feature_flags() -> tuple[str, ...]:
 def mpi_home(prefix: Path) -> Path:
     """Validate the MPICH install Palace is compiled against.
 
-    Palace needs Fortran MPI (MUMPS, ARPACK and STRUMPACK are Fortran), which
+    Palace needs Fortran MPI (MUMPS and ARPACK are Fortran), which
     the PyPI ``mpich`` wheel does not provide, so this is the MPICH built by
     :mod:`wheelbuild.mpich` and later vendored into the wheel.
 
@@ -205,14 +210,13 @@ def cmake_arguments(
         if value is not None
     ]
     if darwin:
-        # Palace links some STRUMPACK companions by bare package name --
-        # palace/CMakeLists.txt loops over zfp, slate, lapackpp, blaspp and
-        # ptscotch and emits a plain `-lzfp` — and Apple's linker searches no
-        # path that reaches the shared install prefix, so the build dies at 97%
-        # of libpalace.dylib with `ld: library 'zfp' not found` even though
-        # libzfp.dylib is installed in that very prefix. Same family as the
-        # lib64/lib mismatch wheelbuild.prefix papers over, and upstream
-        # fragility rather than anything macOS did wrong.
+        # Palace links some libraries by bare package name, and Apple's linker
+        # searches no path that reaches the shared install prefix. Seen with
+        # STRUMPACK's companions, which the wheels no longer build:
+        # palace/CMakeLists.txt emits a plain `-lzfp`, and libpalace.dylib died
+        # with `ld: library 'zfp' not found` though libzfp.dylib was in that
+        # very prefix. Same family as the lib64/lib mismatch wheelbuild.prefix
+        # papers over.
         library_dir = f"-L{install_prefix / 'lib'}"
         arguments += [
             f"-DCMAKE_EXE_LINKER_FLAGS={library_dir}",
@@ -249,9 +253,9 @@ def windows_cmake_arguments(
         The full ``cmake`` argument vector, source directory last.
     """
     prefix = install_prefix.as_posix()
-    # The Darwin flags, for the Darwin reason: Palace links STRUMPACK's
-    # companions by bare name (`-lzfp`) and MinGW's ld searches no path that
-    # reaches the prefix either. The superbuild hands both to every CMake
+    # The Darwin flags, for the Darwin reason: Palace may link a library by
+    # bare name, and MinGW's ld searches no path that reaches the prefix
+    # either. The superbuild hands both to every CMake
     # sub-project and to Palace, and libCEED's and GSLIB's makes take the
     # executable flags as their LDFLAGS, so WINDOWS_LINK_FLAGS reaches every
     # link but LIBXSMM's; see run_windows for that one.
@@ -353,7 +357,7 @@ def unit_test_commands(
 def configure_with_retries(command: Sequence[str], *, cwd: Path) -> None:
     """Run the superbuild's configure, again if it fails.
 
-    Palace's configure downloads its MFEM, hypre and STRUMPACK patches from
+    Palace's configure downloads its MFEM and hypre patches from
     github.com one commit diff at a time, and a single refused request ends it,
     after an hour of building if this is the x86-64-v3 pass. CMake keeps a
     downloaded file whose hash still matches, so another attempt asks only for
@@ -469,8 +473,8 @@ def run(
     Palace's tests are built and installed too, for the upstream test gate
     (:func:`unit_test_commands`), unless ``tests`` is false. Compiler flags in
     the environment are dropped first; see :data:`INHERITED_FLAG_VARIABLES`. So
-    is a build left by a run that had ParMETIS on; see
-    :func:`wheelbuild.parmetis.discard_stale_build`.
+    is a build left by a run that had an excluded library on; see
+    :func:`wheelbuild.excluded.discard_stale_build`.
 
     Args:
         source_dir: Palace source tree.
@@ -498,7 +502,7 @@ def run(
         raise ValueError(
             "the Windows superbuild takes no compile flags or test opt-out"
         )
-    parmetis.discard_stale_build(build_dir, install_prefix)
+    excluded.discard_stale_build(build_dir, install_prefix)
     if windows:
         run_windows(
             source_dir=source_dir,

@@ -58,10 +58,10 @@ LEVEL = "x86-64-v3"
 COMPILE_FLAGS = f"-O3 -march={LEVEL}"
 
 #: The libraries that get a copy, by :func:`wheelbuild.notices.library_stem`.
-#: These are where the measured time went. MUMPS, ScaLAPACK, STRUMPACK and
-#: SuperLU_DIST spend theirs in OpenBLAS, which already dispatches per CPU,
-#: and METIS takes no ``-march`` from the superbuild at all. Each copy costs
-#: its compressed size again, against PyPI's per-file limit.
+#: These are where the measured time went. MUMPS and ScaLAPACK spend theirs in
+#: OpenBLAS, which already dispatches per CPU, and METIS takes no ``-march``
+#: from the superbuild at all. Each copy costs its compressed size again,
+#: against PyPI's per-file limit.
 LIBRARIES = ("libpalace", "libmfem", "libHYPRE", "libceed")
 
 #: Where the copies go, relative to the repaired wheel's vendor directory.

@@ -99,17 +99,11 @@ class Dependency:
     discard: tuple[str, ...]
 
 
-#: The five dependencies, in the order Palace's superbuild names them. Their
+#: The four dependencies, in the order Palace's superbuild names them. Their
 #: directories are Palace v0.19.0's ``cmake/External*.cmake``.
 DEPENDENCIES = (
     Dependency("libxsmm", "libxsmm", "libxsmm", ("libxsmm", "libxsmm-cmake")),
     Dependency("libceed", "libCEED", "libCEED", ("libCEED", "libCEED-cmake")),
-    Dependency(
-        "strumpack",
-        "strumpack",
-        "STRUMPACK",
-        ("STRUMPACK", "STRUMPACK-cmake", "STRUMPACK-build"),
-    ),
     Dependency("mumps", "mumps", "mumps", ("mumps", "mumps-cmake", "mumps-build")),
     Dependency("mfem", "mfem", "mfem", ("mfem", "mfem-cmake", "mfem-build")),
 )

@@ -74,7 +74,7 @@ echo "==> toolchain"
 #
 # One toolchain for C, C++ and Fortran, and that is the point rather than a
 # convenience. gfortran is mandatory — wheelbuild/mpich.py passes
-# -fallow-argument-mismatch and Palace's MUMPS, ARPACK and STRUMPACK are
+# -fallow-argument-mismatch and Palace's MUMPS and ARPACK are
 # Fortran — so mixing in clang for the C++ means OpenBLAS, built with
 # USE_OPENMP=1, takes clang's libomp for its C objects while its Darwin shared
 # library is linked by $(FC), whose own -fopenmp re-adds -lgomp behind

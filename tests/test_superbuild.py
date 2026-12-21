@@ -19,10 +19,10 @@ SPEC_FEATURE_FLAGS = [
     "-DPALACE_WITH_64BIT_BLAS_INT=OFF",
     "-DPALACE_WITH_OPENMP=ON",
     "-DPALACE_WITH_PARMETIS=OFF",
-    "-DPALACE_WITH_SUPERLU=ON",
-    "-DPALACE_WITH_STRUMPACK=ON",
+    "-DPALACE_WITH_SUPERLU=OFF",
+    "-DPALACE_WITH_STRUMPACK=OFF",
     "-DPALACE_WITH_STRUMPACK_BUTTERFLYPACK=OFF",
-    "-DPALACE_WITH_STRUMPACK_ZFP=ON",
+    "-DPALACE_WITH_STRUMPACK_ZFP=OFF",
     "-DPALACE_WITH_MUMPS=ON",
     "-DPALACE_WITH_SLEPC=ON",
     "-DPALACE_WITH_ARPACK=ON",
@@ -85,13 +85,12 @@ def test_mpi_home_rejects_an_mpi_without_fortran_bindings(tmp_path):
 
 
 def test_cmake_arguments_put_the_install_prefix_on_the_darwin_link_line():
-    """Palace links some STRUMPACK companions by bare package name.
+    """Palace links some libraries by bare package name.
 
-    `palace/CMakeLists.txt` emits a plain `-lzfp`, and on Darwin the linker has
-    no default search path that reaches the shared install prefix, so the build
-    dies at 97% of libpalace.dylib with `ld: library 'zfp' not found` even
-    though libzfp.dylib is installed in that very prefix. The Linux link line
-    is deliberately untouched: it has shipped every wheel so far.
+    On Darwin the linker has no default search path that reaches the shared
+    install prefix, so such a link fails although the library is installed in
+    that very prefix. The Linux link line is deliberately untouched: it has
+    shipped every wheel so far.
     """
     darwin = superbuild.cmake_arguments(
         source_dir=Path("/src/palace"),

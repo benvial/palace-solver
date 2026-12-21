@@ -90,10 +90,7 @@ REQUIRED_DEPENDENCIES = (
     "openblas",
     "petsc",
     "slepc",
-    "strumpack",
     "sundials",
-    "superlu",
-    "zfp",
 )
 
 #: The dependencies required of the Windows harvest. MPICH has no Windows port,

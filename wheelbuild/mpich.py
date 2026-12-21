@@ -2,7 +2,7 @@
 
 The wheel carries its own MPI. The PyPI ``mpich`` wheel is C-only — no
 ``libmpifort``, no ``mpif.h``, no ``mpi.mod`` — while Palace needs Fortran MPI
-for MUMPS, ARPACK and STRUMPACK, so it cannot serve as the build or runtime
+for MUMPS and ARPACK, so it cannot serve as the build or runtime
 MPI. MPICH is therefore compiled from source here, linked into Palace, and
 vendored into the wheel together with the Hydra process manager, so
 ``mpiexec -n 4 palace config.json`` works with nothing else installed.
@@ -74,7 +74,7 @@ def configure_arguments(*, source_dir: Path, prefix: Path) -> list[str]:
         f"--prefix={prefix}",
         "--enable-shared",
         "--disable-static",
-        # Palace's Fortran dependencies (MUMPS, ARPACK, STRUMPACK) need the
+        # Palace's Fortran dependencies (MUMPS, ARPACK) need the
         # Fortran bindings the PyPI mpich wheel does not ship.
         "--enable-fortran=all",
         "--with-pm=hydra",

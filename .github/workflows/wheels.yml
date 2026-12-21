@@ -229,8 +229,7 @@ jobs:
           echo "PLATFORM_TAG=$tag" >> "$GITHUB_ENV"
 
       # The build compiles MPICH, OpenBLAS and the Palace superbuild (hypre, MFEM,
-      # libCEED, SuperLU_DIST, STRUMPACK, MUMPS, SLEPc, ARPACK, LIBXSMM,
-      # GSLIB): 30-60+ minutes cold. The cache holds the sources, the build
+      # libCEED, MUMPS, SLEPc, ARPACK, LIBXSMM, GSLIB): 30-60+ minutes cold. The cache holds the sources, the build
       # trees and the shared install prefix. What the key covers, and why, is
       # in the action that computes it, which the keep-alive and main's cleanup
       # call too.
@@ -386,11 +385,12 @@ jobs:
           python -m pip install --upgrade "twine>=6.1"
           python -m twine check --strict wheelhouse/*.whl
 
-      # ParMETIS's license does not allow redistribution without prior
-      # approval. The superbuild leaves it out; this reads the finished wheel,
-      # so neither a stale build tree nor a changed flag can bring it back.
-      - name: Check the wheel contains no ParMETIS
-        run: python -m wheelbuild.parmetis wheelhouse/*.whl
+      # ParMETIS, SuperLU_DIST and STRUMPACK contain code the wheel may not
+      # redistribute; see wheelbuild/excluded.py. The superbuild leaves them
+      # out; this reads the finished wheel, so neither a stale build tree nor a
+      # changed flag can bring one back.
+      - name: Check the wheel contains no excluded library
+        run: python -m wheelbuild.excluded wheelhouse/*.whl
 
       # Run on the runner rather than back inside the build image, for the same
       # reason a user's machine is not a manylinux container: it proves the

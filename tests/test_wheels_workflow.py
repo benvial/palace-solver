@@ -1193,12 +1193,12 @@ def test_the_cache_key_covers_the_hwcaps_build_module(keyed):
     assert "wheelbuild/hwcaps.py" in keyed
 
 
-def test_every_row_checks_its_wheel_for_parmetis_before_uploading_it(steps):
+def test_every_row_checks_its_wheel_for_excluded_libraries_before_uploading_it(steps):
     """The check reads the finished wheel, so it runs on every row, unconditionally."""
     check = next(
         index
         for index, step in enumerate(steps)
-        if "wheelbuild.parmetis" in str(step.get("run", ""))
+        if "wheelbuild.excluded" in str(step.get("run", ""))
     )
     upload = next(
         index

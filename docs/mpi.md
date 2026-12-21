@@ -1,7 +1,7 @@
 # MPI, launchers and the rendezvous check
 
 On Linux and macOS the wheel carries its own MPICH, built from source with the
-Fortran bindings Palace needs for MUMPS, ARPACK and STRUMPACK — the PyPI
+Fortran bindings Palace needs for MUMPS and ARPACK — the PyPI
 [`mpich`](https://pypi.org/project/mpich/) wheel is C-only and cannot build
 them (see `docs/adr/0002-vendor-mpich-in-the-solver-wheel.md`). Nothing else
 needs installing, and `palace-mpiexec` is the vendored Hydra launcher. The
