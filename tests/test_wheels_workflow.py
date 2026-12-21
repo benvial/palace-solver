@@ -1047,7 +1047,13 @@ def test_the_gate_keeps_its_ceilings(named_step):
     """Ticket 04 of the palace-tests effort. Raising one is a decision, not an edit."""
     for other, windows in SWEEPS.items():
         ceiling = 60 if "unit tests" in other else 180
-        assert named_step(other)["timeout-minutes"] == ceiling
+        if "unit tests" in other:
+            # 90 minutes on macOS, where the slow case has 3600 s.
+            assert named_step(other)["timeout-minutes"] == (
+                "${{ runner.os == 'macOS' && 90 || 60 }}"
+            )
+        else:
+            assert named_step(other)["timeout-minutes"] == ceiling
         # Windows unit entries run to 900 s, not 600 s: raised by the user at
         # Palace 0.20.0. The unit steps went from 30 and 45 minutes to 60 and
         # 120 for the one slow case at 0.20.0.post1, also by the user.
@@ -1070,11 +1076,14 @@ def test_windows_gives_slow_unit_entries_more_time():
 
 def test_the_gate_gives_one_slow_case_its_own_limit(tmp_path):
     """The user raised the limit of the eigenmode wave-port warning case alone,
-    on one rank and on two, when MUMPS became the default direct solver."""
+    on one rank and on two, when MUMPS became the default direct solver: 1800 s,
+    and 3600 s on Windows and macOS."""
     script = (ROOT / "scripts" / "upstream-test-gate.sh").read_text()
     windows = script[script.index("MINGW* | MSYS*)\n    jobs=") :]
     assert "slow_timeout=1800" in script
     assert "slow_timeout=3600" in windows[: windows.index(";;")]
+    macos = script[script.index("  Darwin)\n") :]
+    assert "slow_timeout=3600" in macos[: macos.index(";;")]
     if platform.system() != "Linux" or shutil.which("ctest") is None:
         pytest.skip("runs the gate script's Linux arm")
 

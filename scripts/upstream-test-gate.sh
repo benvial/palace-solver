@@ -60,6 +60,9 @@ case "$(uname -s)" in
     jobs="${JOBS:-$(sysctl -n hw.logicalcpu)}"
     # ctest from the CMake the driver pinned inside 3.31, in its venv.
     export PATH="$build_root/venv/bin:$PATH"
+    # The slow case took 1770 s on two ranks here at 0.20.0.post1, against
+    # 724 s on Linux x86_64.
+    slow_timeout=3600
     ;;
   MINGW* | MSYS*)
     jobs="${JOBS:-$(nproc)}"

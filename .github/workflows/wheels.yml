@@ -493,8 +493,9 @@ jobs:
       # that passes fails the row as surely as one that fails.
       - name: Upstream test gate, unit tests
         if: runner.os != 'Windows'
-        # One case may run for 1800 s on its own (scripts/upstream-test-gate.sh).
-        timeout-minutes: 60
+        # One case may run for 1800 s on its own, 3600 s on macOS
+        # (scripts/upstream-test-gate.sh).
+        timeout-minutes: ${{ runner.os == 'macOS' && 90 || 60 }}
         env:
           MANYLINUX_IMAGE: ${{ matrix.image }}
           BUILD_CACHE: ${{ matrix.build_root }}
