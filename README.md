@@ -50,13 +50,11 @@ better served by building Palace itself.
 
 ## What the wheel contains
 
-- `palace-real`, the Palace binary, built with the full feature set: OpenMP,
-  SuperLU_DIST, STRUMPACK (with ZFP), MUMPS, SLEPc, ARPACK, LIBXSMM and GSLIB.
-  No GPU support, 32-bit integers.
-- No ParMETIS, whose license does not allow redistribution without prior
-  approval. METIS computes the fill-reducing orderings instead, and a
-  configuration that asks for `"ColumnOrdering": "ParMETIS"` gets METIS and a
-  warning. Versions before 0.20.0.post1 were built with ParMETIS.
+- `palace-real`, the Palace binary, built with OpenMP, MUMPS, SLEPc, ARPACK,
+  LIBXSMM and GSLIB. No GPU support, 32-bit integers.
+- MUMPS as the only sparse direct solver, with METIS for its orderings. Three
+  libraries that Palace can use are left out because of their redistribution
+  terms; see [Solvers that are left out](#solvers-that-are-left-out).
 - Every shared library that build needs, OpenBLAS and an MPI included. On
   Linux and macOS the MPI is MPICH (with Hydra) and the platform's repair tool
   vendors the libraries; on Windows it is Microsoft's MS-MPI, and the
@@ -79,6 +77,22 @@ the Windows wheel uses them under those terms. Among other things, the terms
 allow use on Windows only and forbid reverse engineering, decompiling or
 disassembling the files. That wheel's `THIRD-PARTY-NOTICES` reproduces them in
 full.
+
+### Solvers that are left out
+
+Versions before 0.20.0.post1 also contained SuperLU_DIST, STRUMPACK and
+ParMETIS. ParMETIS's license does not allow redistribution without prior
+approval. SuperLU_DIST and STRUMPACK contain HSL's MC64, whose header asks for
+its authors' prior consent before it is passed on. For a configuration file
+this means, under `config["Solver"]["Linear"]`:
+
+| Setting | From 0.20.0.post1 on |
+| --- | --- |
+| `"Type": "Default"` | MUMPS for driven, eigenmode and boundary mode problems and for wave ports, where it was STRUMPACK before. The other problem types keep their multigrid defaults. |
+| `"Type": "SuperLU"`, `"STRUMPACK"` or `"STRUMPACK-MP"` | An error at start-up. Use `"MUMPS"` or `"Default"`. |
+| `"ColumnOrdering": "ParMETIS"` | METIS, with a warning. |
+
+A Palace you build yourself can have all three.
 
 ## Command line
 
