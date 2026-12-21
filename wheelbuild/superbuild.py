@@ -1,7 +1,8 @@
 """Drive Palace's CMake superbuild with the feature set the spec pins.
 
 The flag set is deliberately maximal: packaging concerns never trim a solver
-feature. Every ``PALACE_WITH_*`` cache option the release defines is named
+feature. The one exception is ParMETIS, whose license does not allow the wheel
+to carry it. Every ``PALACE_WITH_*`` cache option the release defines is named
 here, including the ones set to their upstream default, so a default that
 changes upstream cannot quietly change what the wheel ships.
 
@@ -28,10 +29,11 @@ import time
 from collections.abc import MutableMapping, Sequence
 from pathlib import Path
 
-from wheelbuild import mpich, patches
+from wheelbuild import mpich, parmetis, patches
 from wheelbuild._process import check_call
 
-#: Palace feature flags, in spec order. Never trimmed for packaging reasons.
+#: Palace feature flags, in spec order. Never trimmed for packaging reasons,
+#: ParMETIS apart, which the wheel may not redistribute.
 FEATURE_FLAGS = (
     "-DCMAKE_BUILD_TYPE=Release",
     "-DBUILD_SHARED_LIBS=ON",
@@ -50,9 +52,11 @@ FEATURE_FLAGS = (
     # ILP64 BLAS/LAPACK, which upstream marks experimental.
     "-DPALACE_WITH_64BIT_BLAS_INT=OFF",
     "-DPALACE_WITH_OPENMP=ON",
-    # Optional and off by default since Palace 0.20.0; the wheels have always
-    # shipped it, so "ColumnOrdering": "ParMETIS" keeps meaning ParMETIS.
-    "-DPALACE_WITH_PARMETIS=ON",
+    # Its license does not allow redistribution without prior approval, so the
+    # wheels cannot ship it; see wheelbuild.parmetis. METIS (Apache-2.0) orders
+    # for every direct solver instead, and Palace falls back to it, with a
+    # warning, when a configuration asks for "ColumnOrdering": "ParMETIS".
+    "-DPALACE_WITH_PARMETIS=OFF",
     "-DPALACE_WITH_SUPERLU=ON",
     "-DPALACE_WITH_STRUMPACK=ON",
     "-DPALACE_WITH_STRUMPACK_BUTTERFLYPACK=OFF",
@@ -464,7 +468,9 @@ def run(
 
     Palace's tests are built and installed too, for the upstream test gate
     (:func:`unit_test_commands`), unless ``tests`` is false. Compiler flags in
-    the environment are dropped first; see :data:`INHERITED_FLAG_VARIABLES`.
+    the environment are dropped first; see :data:`INHERITED_FLAG_VARIABLES`. So
+    is a build left by a run that had ParMETIS on; see
+    :func:`wheelbuild.parmetis.discard_stale_build`.
 
     Args:
         source_dir: Palace source tree.
@@ -487,11 +493,13 @@ def run(
             f"superbuild: ignoring {', '.join(dropped)} from the environment",
             flush=True,
         )
-    if (system or platform.system()) == "Windows":
-        if compile_flags is not None or not tests:
-            raise ValueError(
-                "the Windows superbuild takes no compile flags or test opt-out"
-            )
+    windows = (system or platform.system()) == "Windows"
+    if windows and (compile_flags is not None or not tests):
+        raise ValueError(
+            "the Windows superbuild takes no compile flags or test opt-out"
+        )
+    parmetis.discard_stale_build(build_dir, install_prefix)
+    if windows:
         run_windows(
             source_dir=source_dir,
             build_dir=build_dir,

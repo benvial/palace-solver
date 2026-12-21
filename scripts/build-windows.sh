@@ -116,7 +116,7 @@ fi
 export PATH="$cmake_dir/bin:$PATH"
 cmake --version | head -1
 
-# Several sub-projects (METIS, ParMETIS, ScaLAPACK, ...) are configured by a
+# Several sub-projects (METIS, ScaLAPACK, ...) are configured by a
 # bare `${CMAKE_COMMAND} <SOURCE_DIR>` with no -G, which on Windows means
 # NMake. CMake reads this whenever no generator is given.
 export CMAKE_GENERATOR="MSYS Makefiles"
