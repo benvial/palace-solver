@@ -6,7 +6,10 @@ that a second platform made possible to get wrong.
 """
 
 import json
+import os
+import platform
 import re
+import shutil
 import subprocess
 import tomllib
 from pathlib import Path
@@ -1043,11 +1046,12 @@ def test_the_gate_runs_after_the_cache_save_and_before_the_upload(steps):
 def test_the_gate_keeps_its_ceilings(named_step):
     """Ticket 04 of the palace-tests effort. Raising one is a decision, not an edit."""
     for other, windows in SWEEPS.items():
-        ceiling = 30 if "unit tests" in other else 180
+        ceiling = 60 if "unit tests" in other else 180
         assert named_step(other)["timeout-minutes"] == ceiling
         # Windows unit entries run to 900 s, not 600 s: raised by the user at
-        # Palace 0.20.0.
-        windows_ceiling = 45 if "unit tests" in other else ceiling
+        # Palace 0.20.0. The unit steps went from 30 and 45 minutes to 60 and
+        # 120 for the one slow case at 0.20.0.post1, also by the user.
+        windows_ceiling = 120 if "unit tests" in other else ceiling
         assert named_step(windows)["timeout-minutes"] == windows_ceiling
     script = (ROOT / "scripts" / "upstream-test-gate.sh").read_text()
     assert "unit_timeout=600" in script
@@ -1062,6 +1066,38 @@ def test_windows_gives_slow_unit_entries_more_time():
     windows = script[script.index("MINGW* | MSYS*)\n    jobs=") :]
 
     assert "unit_timeout=900" in windows[: windows.index(";;")]
+
+
+def test_the_gate_gives_one_slow_case_its_own_limit(tmp_path):
+    """The user raised the limit of the eigenmode wave-port warning case alone,
+    on one rank and on two, when MUMPS became the default direct solver."""
+    script = (ROOT / "scripts" / "upstream-test-gate.sh").read_text()
+    windows = script[script.index("MINGW* | MSYS*)\n    jobs=") :]
+    assert "slow_timeout=1800" in script
+    assert "slow_timeout=3600" in windows[: windows.index(";;")]
+    if platform.system() != "Linux" or shutil.which("ctest") is None:
+        pytest.skip("runs the gate script's Linux arm")
+
+    case = re.search(r'^slow_case="(.+)"$', script, re.MULTILINE).group(1)
+    names = [f"serial-{case}", f"mpi-{case}", "serial-other"]
+    test_dir = tmp_path / "superbuild/palace-build/test/unit"
+    test_dir.mkdir(parents=True)
+    (test_dir / "CTestTestfile.cmake").write_text(
+        "".join(f'add_test([==[{name}]==] "true")\n' for name in names)
+    )
+    for _ in range(2):  # A second sweep in the same tree changes nothing.
+        subprocess.run(
+            ["bash", ROOT / "scripts/upstream-test-gate.sh", "units", tmp_path / "out"],
+            check=True,
+            env={**os.environ, "BUILD_ROOT": str(tmp_path), "JOBS": "1"},
+        )
+
+    registered = json.loads((tmp_path / "out/tests.json").read_text())["tests"]
+    limits = {
+        test["name"]: {p["name"]: p["value"] for p in test["properties"]}.get("TIMEOUT")
+        for test in registered
+    }
+    assert limits == {names[0]: 1800.0, names[1]: 1800.0, "serial-other": None}
 
 
 def test_the_windows_gate_runs_the_ctest_the_build_pinned():

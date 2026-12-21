@@ -41,6 +41,12 @@ test_dir="$build_root/superbuild/palace-build/test/unit"
 native() { printf '%s\n' "$1"; }
 # The longest any one unit entry may run; see the sweeps below.
 unit_timeout=600
+# One case needs longer than that. Its small eigenmode problems are solved with
+# the default direct solver, which is MUMPS in this build, and MUMPS's cost per
+# solve on more than one rank is high at that size: 430 unknowns took 1289 s on
+# two ranks where STRUMPACK took 174 s, with the same iterations and result.
+slow_case="Eigenmode driver: warning of a wave port or an absorbing boundary with a frequency-dependent material"
+slow_timeout=1800
 
 case "$(uname -s)" in
   Linux)
@@ -75,6 +81,7 @@ case "$(uname -s)" in
     # throws before a barrier rank 1 then waits at forever. The Windows step
     # ceiling in wheels.yml allows for both.
     unit_timeout=900
+    slow_timeout=3600
     ;;
   *)
     echo "the upstream test gate does not run on $(uname -s)" >&2
@@ -84,8 +91,8 @@ esac
 export PATH="$prefix/bin:$PATH"
 
 # Ceilings from ticket 04 of the palace-tests effort. The step that runs this
-# sets the sweep's own (5 and 60 minutes); these stop one hung entry from
-# spending all of it, and name the entry that hung.
+# sets the sweep's own; these stop one hung entry from spending all of it, and
+# name the entry that hung.
 case "$sweep" in
   units) selection=(-LE '^(regression|long)$') timeout="$unit_timeout" ;;
   regression) selection=(-L '^regression$') timeout=3600 ;;
@@ -94,6 +101,19 @@ case "$sweep" in
     exit 2
     ;;
 esac
+
+# A TIMEOUT property overrides ctest's --timeout for its test alone. The build
+# registers the tests without one, so it is added to the registration, once.
+registration="$test_dir/CTestTestfile.cmake"
+marker="# Written by scripts/upstream-test-gate.sh"
+if ! grep -qF "$marker" "$registration"; then
+  {
+    echo "$marker"
+    for ranks in serial mpi; do
+      echo "set_tests_properties([==[$ranks-$slow_case]==] PROPERTIES TIMEOUT $slow_timeout)"
+    done
+  } >>"$registration"
+fi
 
 mkdir -p "$out"
 ctest --test-dir "$(native "$test_dir")" --show-only=json-v1 >"$out/tests.json"
