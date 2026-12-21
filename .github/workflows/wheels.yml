@@ -386,6 +386,12 @@ jobs:
           python -m pip install --upgrade "twine>=6.1"
           python -m twine check --strict wheelhouse/*.whl
 
+      # ParMETIS's license does not allow redistribution without prior
+      # approval. The superbuild leaves it out; this reads the finished wheel,
+      # so neither a stale build tree nor a changed flag can bring it back.
+      - name: Check the wheel contains no ParMETIS
+        run: python -m wheelbuild.parmetis wheelhouse/*.whl
+
       # Run on the runner rather than back inside the build image, for the same
       # reason a user's machine is not a manylinux container: it proves the
       # wheel is self-contained outside the environment that produced it. It is

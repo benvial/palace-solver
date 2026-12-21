@@ -1191,3 +1191,20 @@ def test_the_cache_key_covers_the_hwcaps_build_module(keyed):
     """wheelbuild/hwcaps.py names the flags the x86-64-v3 prefix in the Linux
     x86_64 tree is compiled with, and decides when that prefix is reused."""
     assert "wheelbuild/hwcaps.py" in keyed
+
+
+def test_every_row_checks_its_wheel_for_parmetis_before_uploading_it(steps):
+    """The check reads the finished wheel, so it runs on every row, unconditionally."""
+    check = next(
+        index
+        for index, step in enumerate(steps)
+        if "wheelbuild.parmetis" in str(step.get("run", ""))
+    )
+    upload = next(
+        index
+        for index, step in enumerate(steps)
+        if "upload-artifact" in str(step.get("uses", ""))
+    )
+
+    assert "if" not in steps[check]
+    assert check < upload
