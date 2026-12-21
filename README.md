@@ -80,11 +80,9 @@ full.
 
 ### Solvers that are left out
 
-Versions before 0.20.0.post1 also contained SuperLU_DIST, STRUMPACK and
-ParMETIS. ParMETIS's license does not allow redistribution without prior
-approval. SuperLU_DIST and STRUMPACK contain HSL's MC64, whose header asks for
-its authors' prior consent before it is passed on. For a configuration file
-this means, under `config["Solver"]["Linear"]`:
+From 0.20.0.post1 on, the wheels leave out SuperLU_DIST, STRUMPACK and
+ParMETIS because of their redistribution terms. For a configuration file this
+means, under `config["Solver"]["Linear"]`:
 
 | Setting | From 0.20.0.post1 on |
 | --- | --- |
