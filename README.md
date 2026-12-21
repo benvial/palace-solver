@@ -53,6 +53,10 @@ better served by building Palace itself.
 - `palace-real`, the Palace binary, built with the full feature set: OpenMP,
   SuperLU_DIST, STRUMPACK (with ZFP), MUMPS, SLEPc, ARPACK, LIBXSMM and GSLIB.
   No GPU support, 32-bit integers.
+- No ParMETIS, whose license does not allow redistribution without prior
+  approval. METIS computes the fill-reducing orderings instead, and a
+  configuration that asks for `"ColumnOrdering": "ParMETIS"` gets METIS and a
+  warning. Versions before 0.20.0.post1 were built with ParMETIS.
 - Every shared library that build needs, OpenBLAS and an MPI included. On
   Linux and macOS the MPI is MPICH (with Hydra) and the platform's repair tool
   vendors the libraries; on Windows it is Microsoft's MS-MPI, and the
