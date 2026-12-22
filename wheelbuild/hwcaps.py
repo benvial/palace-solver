@@ -2,7 +2,7 @@
 
 The Linux x86_64 wheel is compiled for the x86-64 baseline, which has neither
 AVX2 nor FMA. Built from the same recipe with ``-O3 -march=x86-64-v3``, Palace
-v0.18.1 ran gsim's adaptive (p-multigrid) cases 11-14 % faster on a Zen 3 host,
+v0.18.1 ran adaptive (p-multigrid) test cases 11-14 % faster on a Zen 3 host,
 and MUMPS-direct cases no faster; the time was in libmfem, libpalace, libHYPRE
 and libceed. Those four, and only those, get a second copy compiled for
 x86-64-v3, and the wheel carries it in ``palace_solver.libs/glibc-hwcaps/
