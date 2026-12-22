@@ -230,31 +230,71 @@ def test_an_unset_thread_count_means_one_thread_not_one_per_core(tmp_path, monke
 @pytest.mark.parametrize(
     ("argv", "environment", "expected"),
     [
-        # One rank: one BLAS thread, whatever the OpenMP count.
+        # One rank: one BLAS thread, whatever the OpenMP count or the
+        # environment's OPENBLAS_NUM_THREADS.
         (["config.json"], {}, ("1", "1")),
         (["config.json"], {"OMP_NUM_THREADS": "3"}, ("3", "1")),
         (["--nt", "4", "config.json"], {"OMP_NUM_THREADS": "2"}, ("4", "1")),
         (["--np", "1", "--nt", "4", "config.json"], {}, ("4", "1")),
         (["--serial", "--np", "2", "--nt", "4", "config.json"], {}, ("4", "1")),
         (["config.json"], {"OMP_NUM_THREADS": "4", "PMI_SIZE": "1"}, ("4", "1")),
-        # Several ranks: as many BLAS threads as OpenMP threads.
-        (["--np", "2", "--nt", "4", "config.json"], {}, ("4", "4")),
-        (["config.json"], {"OMP_NUM_THREADS": "4", "PMI_SIZE": "2"}, ("4", "4")),
+        (
+            ["--nt", "4", "config.json"],
+            {"OPENBLAS_NUM_THREADS": "4"},
+            ("4", "1"),
+        ),
+        # Several ranks: one BLAS thread unless the environment asks for more.
+        (["--np", "2", "--nt", "4", "config.json"], {}, ("4", "1")),
+        (["config.json"], {"OMP_NUM_THREADS": "4", "PMI_SIZE": "2"}, ("4", "1")),
+        (
+            ["--np", "2", "--nt", "4", "config.json"],
+            {"OPENBLAS_NUM_THREADS": "2"},
+            ("4", "2"),
+        ),
+        (
+            ["config.json"],
+            {"OMP_NUM_THREADS": "4", "PMI_SIZE": "2", "OPENBLAS_NUM_THREADS": "4"},
+            ("4", "4"),
+        ),
+        # ... but never more than the OpenMP team has (issue #24).
+        (
+            ["--np", "2", "--nt", "4", "config.json"],
+            {"OPENBLAS_NUM_THREADS": "16"},
+            ("4", "4"),
+        ),
+        (
+            ["--np", "2", "config.json"],
+            {"OPENBLAS_NUM_THREADS": "16"},
+            ("1", "1"),
+        ),
+        # A value that is not a positive integer reads as unset.
+        (
+            ["--np", "2", "--nt", "4", "config.json"],
+            {"OPENBLAS_NUM_THREADS": "0"},
+            ("4", "1"),
+        ),
+        (
+            ["--np", "2", "--nt", "4", "config.json"],
+            {"OPENBLAS_NUM_THREADS": "many"},
+            ("4", "1"),
+        ),
     ],
 )
 def test_openblas_threads_are_set_from_the_openmp_count_and_the_ranks(
     monkeypatch, argv, environment, expected
 ):
-    """An inherited OPENBLAS_NUM_THREADS above the OpenMP count hangs the
-    OpenMP-built OpenBLAS in its first threaded dgemm (issue #24), so the
-    wrapper overrides it rather than deferring to it. On one rank it is one,
-    because threaded BLAS inside MUMPS's OpenMP threads makes no progress.
+    """OpenBLAS runs one thread unless the environment asks for more on
+    several ranks, and then never more than the OpenMP count.
+
+    An OPENBLAS_NUM_THREADS above the OpenMP count hangs the OpenMP-built
+    OpenBLAS in its first threaded dgemm (issue #24). On one rank, threaded
+    BLAS inside MUMPS's OpenMP threads makes no progress, and a run on two
+    ranks of four threads hung in its first MUMPS solve with four BLAS threads.
     """
     monkeypatch.setattr(_exec, "_run_under_launcher", lambda *_, **__: None)
     monkeypatch.setattr(_exec, "_run_rank", lambda *_, **__: None)
-    monkeypatch.delenv("OMP_NUM_THREADS", raising=False)
-    monkeypatch.delenv("PMI_SIZE", raising=False)
-    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "16")
+    for name in ("OMP_NUM_THREADS", "PMI_SIZE", "OPENBLAS_NUM_THREADS"):
+        monkeypatch.delenv(name, raising=False)
     for name, value in environment.items():
         monkeypatch.setenv(name, value)
 
@@ -262,6 +302,35 @@ def test_openblas_threads_are_set_from_the_openmp_count_and_the_ranks(
 
     assert (os.environ["OMP_NUM_THREADS"], os.environ["OPENBLAS_NUM_THREADS"]) == (
         expected
+    )
+
+
+def test_the_ranks_keep_the_launchers_openblas_thread_count(monkeypatch):
+    """Each rank runs the wrapper again under the launcher's environment, with
+    PMI_SIZE and no --np, and must land on the count the launcher chose."""
+    launched = {}
+    monkeypatch.setattr(
+        _exec,
+        "_run_under_launcher",
+        lambda *_, **__: launched.update(
+            {
+                name: os.environ[name]
+                for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+            }
+        ),
+    )
+    monkeypatch.setattr(_exec, "_run_rank", lambda *_, **__: None)
+    for name in ("OMP_NUM_THREADS", "PMI_SIZE", "OPENBLAS_NUM_THREADS"):
+        monkeypatch.delenv(name, raising=False)
+
+    _exec.main(["--np", "2", "--nt", "4", "config.json"])
+    monkeypatch.setenv("PMI_SIZE", "2")
+    _exec.main(["config.json"])
+
+    assert launched == {"OMP_NUM_THREADS": "4", "OPENBLAS_NUM_THREADS": "1"}
+    assert (os.environ["OMP_NUM_THREADS"], os.environ["OPENBLAS_NUM_THREADS"]) == (
+        "4",
+        "1",
     )
 
 

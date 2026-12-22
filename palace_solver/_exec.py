@@ -69,7 +69,8 @@ WINDOWS_FLOOR_NAME = "Windows 10 or Windows Server 2016"
 #: ranks it starts locally; a singleton has no ``mpiexec`` to set it.
 MSMPI_LOCAL_ONLY_ENV = "MSMPI_LOCAL_ONLY"
 
-#: Thread count of the vendored OpenBLAS, held to ``OMP_NUM_THREADS``; see
+#: Thread count of the vendored OpenBLAS: one unless the environment asks for
+#: more on several ranks, and never above ``OMP_NUM_THREADS``; see
 #: :func:`_apply_thread_count`.
 OPENBLAS_THREADS_ENV = "OPENBLAS_NUM_THREADS"
 RANK_COUNT_ENV = "PMI_SIZE"
@@ -293,18 +294,28 @@ def _apply_thread_count(num_threads: int | None, *, single_rank: bool) -> None:
     which oversubscribes a multi-rank run, so an unset variable means one
     thread rather than "as many as there are".
 
-    ``OPENBLAS_NUM_THREADS`` is then set whatever the environment says, because
-    the vendored OpenBLAS is built with ``USE_OPENMP=1`` and runs its threaded
-    kernels inside an OpenMP team. Asked for more threads than that team has,
-    its ``dgemm`` waits forever for workers that do not exist, which hangs the
-    first factorization of a run; platforms that export the variable per core,
-    as Modal does, hit this on every ``--nt 1`` launch. So it is the OpenMP
-    count, or one on a single rank. PETSc's initialization calls
-    ``openblas_set_num_threads``, after which OpenBLAS no longer drops to one
-    thread inside a parallel region, and on one rank MUMPS's tree-parallel
-    threads each enter the threaded ``dgemm``: a direct solve at ``-np 1 -nt 4``
-    made no progress in 240 s on about one core, against 40 s with one BLAS
-    thread. At two ranks it does not happen, and BLAS threads help.
+    ``OPENBLAS_NUM_THREADS`` is then set to one thread, because the vendored
+    OpenBLAS is built with ``USE_OPENMP=1`` and runs its threaded kernels
+    inside an OpenMP team, and inside Palace that team is busy:
+
+    - On one rank, PETSc's initialization calls ``openblas_set_num_threads``,
+      after which OpenBLAS no longer drops to one thread inside a parallel
+      region, and MUMPS's tree-parallel threads each enter the threaded
+      ``dgemm``: a direct solve at ``-np 1 -nt 4`` made no progress in 240 s on
+      about one core, against 40 s with one BLAS thread. One rank always gets
+      one thread.
+    - On several ranks, a wave-port case at ``-np 2 -nt 4`` hung in its first
+      MUMPS solve with four BLAS threads and ran with one. There the
+      environment's value is kept if it is a positive integer, so a user can
+      still ask for threaded BLAS.
+
+    A kept value is capped at the OpenMP count. Asked for more threads than the
+    team has, OpenBLAS's ``dgemm`` waits forever for workers that do not
+    exist, which hangs the first factorization of a run; platforms that export
+    the variable per core, as Modal does, hit this on every ``--nt 1`` launch.
+
+    The ranks the launcher starts run this again under its environment, with
+    the count it chose, and land on the same value.
 
     Args:
         num_threads: Thread count from ``--nt``, or ``None`` to keep whatever
@@ -315,9 +326,22 @@ def _apply_thread_count(num_threads: int | None, *, single_rank: bool) -> None:
         os.environ["OMP_NUM_THREADS"] = str(num_threads)
     else:
         os.environ.setdefault("OMP_NUM_THREADS", "1")
-    os.environ[OPENBLAS_THREADS_ENV] = (
-        "1" if single_rank else os.environ["OMP_NUM_THREADS"]
-    )
+    blas_threads = 1
+    if not single_rank:
+        requested = _positive_or_none(os.environ.get(OPENBLAS_THREADS_ENV))
+        openmp = _positive_or_none(os.environ["OMP_NUM_THREADS"]) or 1
+        if requested is not None:
+            blas_threads = min(requested, openmp)
+    os.environ[OPENBLAS_THREADS_ENV] = str(blas_threads)
+
+
+def _positive_or_none(value: str | None) -> int | None:
+    """Read ``value`` as a positive integer, or ``None`` if it is not one."""
+    try:
+        number = int(value or "")
+    except ValueError:
+        return None
+    return number if number > 0 else None
 
 
 def _run_rank(palace_args: list[str], *, system: str | None = None) -> None:
